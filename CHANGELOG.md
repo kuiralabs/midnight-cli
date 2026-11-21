@@ -4,6 +4,10 @@ All notable changes to midnight-wallet-cli will be documented in this file.
 
 ## [Unreleased]
 
+## [0.7.0-rc.0] - 2026-11-21
+
+> **A release candidate, on `next`.** Install it with `npm install -g midnight-wallet-cli@next`; `latest` stays 0.6.1. Every @kuiralabs/midnight-* package moves to 0.2.0-rc.0: an engine's `readOffer` changed shape (see below).
+
 ### Added
 
 - **`mn transfer --shielded --token <type>` sends any shielded token, not only NIGHT.** The token is named by its raw type (64 hex characters, as `mn balance` lists it under `shielded.tokens`), and each amount is a whole number of its smallest unit, as `swap make` and `grant deposit --token` take it. Every recipient of the transfer is paid that token, in one transaction (`<to> <amount>` pairs or `--to-file`), and a recipient can be a wallet name. `--json` adds `token`, and `amount` is the smallest-unit string. `--token` without `--shielded` is refused (an unshielded transfer sends NIGHT only), and so is NIGHT's own type. A wallet holding less of the token than it sends is refused as `INSUFFICIENT_BALANCE`, naming what it holds.
