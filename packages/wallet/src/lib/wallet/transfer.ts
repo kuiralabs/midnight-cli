@@ -1,10 +1,11 @@
 // Sending NIGHT from a wallet: unshielded, from its unshielded coins to an
 // unshielded address, or shielded, from its shielded coins to a shielded
-// address; to one recipient, or to several in one transaction. The call
+// address; to one recipient, or to several in one transaction. A shielded
+// transfer can send another shielded token instead, named by its raw type. The call
 // syncs the wallet, proves, submits, and waits for the indexer to list the
 // transaction.
 
-import { type Host, throwIfCancelled, UsageError, type NetworkName, networkTargetOf, progressSteps, withCallSdkWarnings, nightAmountText, shieldedDisabledReason, shieldedSyncEnabled } from '@kuiralabs/midnight-cli-core';
+import { type Host, throwIfCancelled, UsageError, type NetworkName, networkTargetOf, progressSteps, withCallSdkWarnings, nightAmountText, shieldedDisabledReason, shieldedSyncEnabled, parseTokenType, NATIVE_TOKEN_TYPE } from '@kuiralabs/midnight-cli-core';
 import { silentSpinner } from '@kuiralabs/midnight-cli-core/ui';
 import { assertNetworkReady, explainProofFailure, type Receipt, RECEIPT_WAIT_MS } from '@kuiralabs/midnight-chain';
 import { saveShieldedAddress } from '../wallet-config.ts';
@@ -17,7 +18,7 @@ import { assertRecipientCount, recipientLabel } from '../transfer-recipients.ts'
 export interface NightPayment {
   /** The recipient's address on the network: unshielded (mn_addr_…), or shielded (mn_shield-addr_…) when the transfer is shielded. */
   readonly recipient: string;
-  /** NIGHT, in its smallest unit; more than 0. */
+  /** In the smallest unit of what is sent (NIGHT's, or the token's with `token`); more than 0. */
   readonly amount: bigint;
 }
 
@@ -28,7 +29,7 @@ export interface NightPayment {
 export interface TransferNightOptions extends WalletCallOptions<WalletOpened> {
   /** The recipient's address on the network: unshielded (mn_addr_…), or shielded (mn_shield-addr_…) when `shielded`. Not with `recipients`. */
   recipient?: string;
-  /** NIGHT to send, in its smallest unit; more than 0. Not with `recipients`. */
+  /** What to send, in its smallest unit (NIGHT's, or the token's with `token`); more than 0. Not with `recipients`. */
   amount?: bigint;
   /**
    * Several recipients paid in one transaction, one output each, in this
@@ -38,6 +39,8 @@ export interface TransferNightOptions extends WalletCallOptions<WalletOpened> {
   recipients?: readonly NightPayment[];
   /** Send from the wallet's shielded NIGHT to a shielded address. */
   shielded?: boolean;
+  /** With `shielded`: send this shielded token instead of NIGHT, by its raw type (64 hex, as balance lists it); every recipient is paid it. Not NIGHT's own type. */
+  token?: string;
   /** Allow a shielded transfer where the network has no shielded faucet (mainnet, preview, preprod). */
   forceShielded?: boolean;
   /** How long to wait for the indexer to list the transaction, in milliseconds: RECEIPT_WAIT_MS when not given; 0 does not wait. */
@@ -68,11 +71,28 @@ export function assertShieldedTransferAllowed(network: NetworkName, force = fals
   if (!shieldedSyncEnabled(network, force)) throw new UsageError(shieldedDisabledReason(network));
 }
 
+/** An amount as a refusal or a heading says it: NIGHT in NIGHT, a token in its smallest unit and by its type. */
+export function transferAmountText(amount: bigint, token?: string): string {
+  return token === undefined ? `${nightAmountText(amount)} NIGHT` : `${amount} of token ${token}`;
+}
+
+/**
+ * The shielded token a transfer sends, checked: its raw type, lowercased; undefined for NIGHT.
+ * Refuses a token on an unshielded transfer (mn sends unshielded NIGHT only) and NIGHT's own type.
+ */
+export function transferTokenOf(token: string | undefined, shielded: boolean | undefined): string | undefined {
+  if (token === undefined) return undefined;
+  const type = parseTokenType(token, 'token');
+  if (!shielded) throw new UsageError('--token sends a shielded token: add --shielded (an unshielded transfer sends NIGHT only).\nExample: midnight transfer mn_shield-addr_... 1000 --shielded --token <type>');
+  if (type === NATIVE_TOKEN_TYPE) throw new UsageError('--token names NIGHT, which a transfer sends without it: leave --token out and give the amount in NIGHT');
+  return type;
+}
+
 /**
  * The payments `options` asks for: `recipient` and `amount`, or `recipients`.
  * Refuses both, neither, an empty or too long list, and an amount not above 0.
  */
-export function paymentsOf(options: Pick<TransferNightOptions, 'recipient' | 'amount' | 'recipients'>): NightPayment[] {
+export function paymentsOf(options: Pick<TransferNightOptions, 'recipient' | 'amount' | 'recipients' | 'token'>): NightPayment[] {
   const single = options.recipient !== undefined || options.amount !== undefined;
   if (single && options.recipients !== undefined) {
     throw new UsageError('Give either recipient and amount, or recipients, not both.');
@@ -81,14 +101,14 @@ export function paymentsOf(options: Pick<TransferNightOptions, 'recipient' | 'am
     if (options.recipient === undefined || options.amount === undefined) {
       throw new UsageError('A transfer needs recipient and amount, or recipients.');
     }
-    if (options.amount <= 0n) throw new UsageError(`Invalid amount: ${nightAmountText(options.amount)} NIGHT — must be greater than 0`);
+    if (options.amount <= 0n) throw new UsageError(`Invalid amount: ${transferAmountText(options.amount, options.token)} — must be greater than 0`);
     return [{ recipient: options.recipient, amount: options.amount }];
   }
   const payments = [...options.recipients];
   assertRecipientCount(payments.length);
   payments.forEach(({ recipient, amount }, index) => {
     if (amount <= 0n) {
-      throw new UsageError(`${recipientLabel(index, payments.length, recipient)}: Invalid amount: ${nightAmountText(amount)} NIGHT — must be greater than 0`);
+      throw new UsageError(`${recipientLabel(index, payments.length, recipient)}: Invalid amount: ${transferAmountText(amount, options.token)} — must be greater than 0`);
     }
   });
   return payments;
@@ -100,13 +120,14 @@ export function paymentsOf(options: Pick<TransferNightOptions, 'recipient' | 'am
  * fee from its Dust, submits, and waits for the indexer to list the
  * transaction. A shielded transfer is refused where the network has no
  * shielded faucet, unless `forceShielded`; it gives a wallet file its
- * shielded address.
+ * shielded address, and with `token` sends that shielded token instead.
  */
 export async function transferNight(host: Host, source: WalletSource, options: TransferNightOptions): Promise<NightTransfer> {
   const { signal, onProgress } = options;
   const receiptWaitMs = options.receiptWaitMs ?? RECEIPT_WAIT_MS;
   throwIfCancelled(signal);
-  const [first, ...rest] = paymentsOf(options);
+  const token = transferTokenOf(options.token, options.shielded);
+  const [first, ...rest] = paymentsOf({ ...options, token });
   const { recipient, amount } = first!;
   const extraRecipients = rest.map((payment) => ({ address: payment.recipient, amount: payment.amount }));
   const total = [first!, ...rest].reduce((sum, payment) => sum + payment.amount, 0n);
@@ -146,7 +167,6 @@ export async function transferNight(host: Host, source: WalletSource, options: T
     try {
       steps.start('Syncing wallet...');
       await assertNetworkReady(network, networkConfig, { proofServer: true }, { signal });
-      const text = nightAmountText(total);
       const walletPath = wallet.walletPath;
       return await (await host.engines.for(network)).wallet.shieldedTransfer({
         seed: wallet.seed,
@@ -156,6 +176,7 @@ export async function transferNight(host: Host, source: WalletSource, options: T
         networkConfig,
         recipient,
         amount,
+        ...(token === undefined ? {} : { token }),
         extraRecipients,
         progress: silentSpinner(steps.update),
         // Right after another payment the wallet's Dust can be short of this
@@ -164,7 +185,8 @@ export async function transferNight(host: Host, source: WalletSource, options: T
         // A wallet file keeps its shielded address for the next read.
         ...(walletPath === null ? {} : { onSenderShieldedAddress: (shieldedAddress: string) => saveShieldedAddress(walletPath, network, shieldedAddress) }),
         insufficient: (available) =>
-          `Insufficient shielded balance: ${available} NIGHT available, ${text} NIGHT requested${rest.length > 0 ? ` in all, for ${rest.length + 1} recipients` : ''}.\n` + fundShieldedHint(network, text),
+          `Insufficient shielded balance: ${transferAmountText(available, token)} available, ${transferAmountText(total, token)} requested${rest.length > 0 ? ` in all, for ${rest.length + 1} recipients` : ''}.\n` +
+          (token === undefined ? fundShieldedHint(network, nightAmountText(total)) : 'Receive more of the token at this wallet\'s shielded address first (midnight balance lists what it holds).'),
         log: options.log,
         signal,
         onStatus: (status) => steps.update(status),

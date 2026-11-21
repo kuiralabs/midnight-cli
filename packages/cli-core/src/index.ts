@@ -11,7 +11,7 @@ export {
   assembleGuidance, codeGuidancePieces, GuidanceError, type GuidancePiece, type GuidanceText,
   listedNames, manualCodeRow, type PackageGuidance, sectionsWithAdded, skillCodeRow, type ToolsTableRow, wrapWords
 } from './lib/agent-guidance.ts';
-export { nightAmountJson, nightAmountText, nightToMicro, parseAmount } from './lib/amount.ts';
+export { nightAmountJson, nightAmountText, nightToMicro, parseAmount, parseTokenType, parseTokenUnits } from './lib/amount.ts';
 export { type ApprovalPolicy, describeApprovalPolicy } from './lib/approval.ts';
 export {
   FULL_FLAG, getFlag, getFlagValues, hasFlag, isMinimalMode, MINIMAL_FLAG, parseArgs, type ParsedArgs,

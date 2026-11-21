@@ -50,6 +50,11 @@ proofs. The CLI provides full shielded support:
     midnight transfer mn_shield-addr_... 50 --shielded --json
     → { txHash, amount, recipient, network, type: "shielded", receipt }
 
+  Shielded transfer of another token (its raw type, as balance lists it
+  under shielded.tokens; the amount in its smallest unit):
+    midnight transfer bob 1000 --shielded --token <type> --json
+    → { txHash, amount: "1000", token, recipient, network, type: "shielded", receipt }
+
   Amounts are NIGHT strings ("50", "2.5"). receipt is the transaction once
   the indexer lists it (blockHeight, blockHash, blockTime, fee, feeSpecks,
   result), or null with receiptMissing saying why.

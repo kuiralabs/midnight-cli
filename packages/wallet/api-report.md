@@ -267,6 +267,7 @@ export interface TransferNightOptions extends WalletCallOptions<WalletOpened> {
     amount?: bigint;
     recipients?: readonly NightPayment[];
     shielded?: boolean;
+    token?: string;
     forceShielded?: boolean;
     receiptWaitMs?: number;
 }

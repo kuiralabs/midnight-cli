@@ -1,6 +1,6 @@
 // The `transfer` command, described once.
 
-import { type CommandDefinition, ENDPOINT_PARAMS, NETWORK_PARAM, confirmationTarget, nightAmountText, parseAmount, UsageError } from '@kuiralabs/midnight-cli-core';
+import { type CommandDefinition, ENDPOINT_PARAMS, NETWORK_PARAM, confirmationTarget, nightAmountText, parseAmount, parseTokenUnits, UsageError } from '@kuiralabs/midnight-cli-core';
 import { ENGINE_SYNC, LOADS_ENGINE, PAYS, READS_OFFERS, RESOLVES_NETWORK } from '@kuiralabs/midnight-cli-core/commands';
 import { READS_CHAIN } from '@kuiralabs/midnight-chain/commands';
 import { OPENS_WALLET } from './wallet.codes.ts';
@@ -37,6 +37,16 @@ export const transferDefinition: CommandDefinition = {
       takesValue: false,
       help: ['--shielded          Send from shielded balance to a shielded address'],
       agent: { type: 'boolean', description: 'Send from the shielded balance to a shielded address' },
+    },
+    {
+      name: 'token',
+      takesValue: true,
+      help: [
+        '--token <type>      With --shielded: send this shielded token instead of NIGHT, by its',
+        '                    raw type (64 hex characters, as balance lists it); each amount is',
+        '                    then a whole number of the token\'s smallest unit',
+      ],
+      agent: { type: 'string', description: 'With shielded: the shielded token to send instead of NIGHT, raw type (64 hex, as balance lists it); every amount is then a whole number of its smallest unit' },
     },
     {
       name: 'to-file',
@@ -81,14 +91,15 @@ export const transferDefinition: CommandDefinition = {
     },
   ],
   help: {
-    description: 'Send NIGHT tokens to another address, or to several in one transaction (unshielded or --shielded)',
-    usage: 'midnight transfer <to> <amount> [<to> <amount> ...] | --to-file <file> [--shielded [--force-shielded]] [--wallet <name|file>] [--network <name>] [--proof-server <url>] [--node <url>] [--indexer-ws <url>] [--verbose]',
+    description: 'Send NIGHT tokens to another address, or to several in one transaction (unshielded or --shielded), or any shielded token with --shielded --token',
+    usage: 'midnight transfer <to> <amount> [<to> <amount> ...] | --to-file <file> [--shielded [--token <type>] [--force-shielded]] [--wallet <name|file>] [--network <name>] [--proof-server <url>] [--node <url>] [--indexer-ws <url>] [--verbose]',
     flags: [
       '<to>                Recipient: a bech32m address (unshielded or shielded) or a wallet name',
-      '<amount>            Amount in NIGHT to send',
+      '<amount>            Amount in NIGHT to send; with --token, in the token\'s smallest unit',
       `<to> <amount> ...   More pairs pay more recipients in the same transaction (at most ${MAX_TRANSFER_RECIPIENTS})`,
       { flag: 'to-file' },
       { flag: 'shielded' },
+      { flag: 'token' },
       { flag: 'force-shielded' },
       { flag: 'wallet' },
       { flag: 'network' },
@@ -100,6 +111,7 @@ export const transferDefinition: CommandDefinition = {
     examples: [
       'midnight transfer mn_addr_undeployed1... 100',
       'midnight transfer mn_shield-addr_undeployed1... 50 --shielded',
+      'midnight transfer mn_shield-addr_undeployed1... 1000 --shielded --token <token type>',
       'midnight transfer alice 10 bob 5 mn_addr_undeployed1... 2.5',
       'midnight transfer --to-file payments.json',
     ],
@@ -107,7 +119,8 @@ export const transferDefinition: CommandDefinition = {
       txHash: 'The transaction\'s identifier (midnight tx status takes it)',
       receipt: 'The transaction once the indexer lists it: blockHeight, blockHash, blockTime, fee (DUST, exact), feeSpecks, result; null when it has not within 60 s',
       receiptMissing: 'Why receipt is null; check later with midnight tx status <txHash>',
-      amount: 'Amount transferred (NIGHT string); with several recipients, their total',
+      amount: 'Amount transferred (NIGHT string; with token, the token\'s smallest unit as a whole-number string); with several recipients, their total',
+      token: 'With --token: the shielded token sent, by its raw type (absent for NIGHT)',
       recipient: 'Recipient address (bech32m); with one recipient only',
       recipients: 'With several recipients: each as { recipient, amount }, in order, plus selfTransfer: true on one that is the sending wallet itself',
       network: 'Network name',
@@ -125,11 +138,11 @@ export const transferDefinition: CommandDefinition = {
     tools: [
       {
         name: 'midnight_transfer',
-        description: 'Send NIGHT (returns pending token; see skill).',
+        description: 'Send NIGHT, or with shielded and token any shielded token (returns pending token; see skill).',
         annotations: { destructiveHint: true, openWorldHint: true },
         params: [
           { name: 'to', schema: { type: 'string', description: 'bech32m' } },
-          { name: 'amount', schema: { type: 'string', description: 'NIGHT' } },
+          { name: 'amount', schema: { type: 'string', description: 'NIGHT; with token, a whole number of its smallest unit' } },
           {
             name: 'recipients',
             schema: {
@@ -144,12 +157,15 @@ export const transferDefinition: CommandDefinition = {
         confirmation: {
           describe: (params) => {
             const { network, wallet } = confirmationTarget(params);
+            const token = typeof params.token === 'string' ? params.token.toLowerCase() : undefined;
+            // NIGHT, or a token by its smallest unit and its type.
+            const unit = token === undefined ? 'NIGHT' : `of shielded token ${token}`;
             const recipients = params.recipients as readonly { to: unknown; amount: unknown }[] | undefined;
-            if (recipients === undefined) return `Send ${params.amount} NIGHT from ${wallet} to ${params.to} on ${network}`;
+            if (recipients === undefined) return `Send ${params.amount} ${unit} from ${wallet} to ${params.to} on ${network}`;
             // The check parsed every amount before this runs.
-            const total = recipients.reduce((sum, { amount }) => sum + parseAmount(String(amount)), 0n);
-            const each = recipients.map(({ to, amount }) => `${amount} NIGHT to ${to}`).join(', ');
-            return `Send ${nightAmountText(total)} NIGHT in all from ${wallet} on ${network}, in one transaction: ${each}`;
+            const total = recipients.reduce((sum, { amount }) => sum + (token === undefined ? parseAmount(String(amount)) : parseTokenUnits(String(amount))), 0n);
+            const each = recipients.map(({ to, amount }) => `${amount} ${unit} to ${to}`).join(', ');
+            return `Send ${token === undefined ? nightAmountText(total) : total} ${unit} in all from ${wallet} on ${network}, in one transaction: ${each}`;
           },
           async check(params, call) {
             if (params.recipients !== undefined && (params.to !== undefined || params.amount !== undefined)) {

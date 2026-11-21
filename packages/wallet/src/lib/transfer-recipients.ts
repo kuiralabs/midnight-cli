@@ -6,7 +6,7 @@
 import * as fs from 'node:fs';
 import { UsageError } from '@kuiralabs/midnight-cli-core';
 
-/** A recipient as written: a wallet name or an address, and an amount in NIGHT. */
+/** A recipient as written: a wallet name or an address, and an amount (NIGHT, or the token's smallest unit with --token). */
 export interface RecipientEntry {
   readonly to: string;
   /** NIGHT, as written ("2.5"). */
@@ -120,7 +120,7 @@ function entryOf(entry: unknown, index: number, count: number, file: string): Re
     throw new UsageError(`${where} has no "to": give a wallet name or an address.\n${FILE_SHAPE}`);
   }
   if (typeof amount !== 'string') {
-    throw new UsageError(`${where} ("${to}") has ${amount === undefined ? 'no "amount"' : `"amount" ${JSON.stringify(amount)}, not a string`}: give the NIGHT as a string, such as "2.5".\n${FILE_SHAPE}`);
+    throw new UsageError(`${where} ("${to}") has ${amount === undefined ? 'no "amount"' : `"amount" ${JSON.stringify(amount)}, not a string`}: give the amount as a string, such as "2.5".\n${FILE_SHAPE}`);
   }
   const unknown = Object.keys(entry).filter((key) => key !== 'to' && key !== 'amount');
   if (unknown.length > 0) {

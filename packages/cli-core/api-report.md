@@ -38,6 +38,8 @@ export declare function nightAmountJson(micro: bigint): string;
 export declare function nightAmountText(micro: bigint): string;
 export declare function nightToMicro(amountNight: number): bigint;
 export declare function parseAmount(amountStr: string): bigint;
+export declare function parseTokenType(value: string, flag: string): string;
+export declare function parseTokenUnits(amount: string): bigint;
 export interface ApprovalPolicy {
     reads: 'auto';
     balancing: 'auto' | 'fee-only' | 'prompt';
@@ -1793,9 +1795,10 @@ export interface ShieldedTransferParams extends WalletSyncHooks {
     networkConfig: NetworkConfig;
     recipient: string;
     amount: bigint;
+    token?: string;
     extraRecipients?: readonly TransferRecipient[];
     progress: Spinner;
-    insufficient: (availableNight: string) => string;
+    insufficient: (available: bigint) => string;
     waitForDustToCover: boolean;
     onSenderShieldedAddress?: (address: string) => void;
 }

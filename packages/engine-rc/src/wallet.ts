@@ -28,10 +28,11 @@ const HOUR_MS = 60 * 60 * 1000;
 async function shieldedTransfer(repo: WalletDataRepository, params: ShieldedTransferParams): Promise<string> {
   const { seed, root, notice, network, networkConfig, progress, signal } = params;
   const networkId = getNetworkId(networkConfig.networkId);
-  const nightToken = ledger.unshieldedToken().raw;
+  // NIGHT unless the caller names another shielded token; every recipient is paid the same one.
+  const token = params.token ?? ledger.unshieldedToken().raw;
   // One output each, in this order: the recipient, then the extra ones.
   const payments = [{ address: params.recipient, amount: params.amount }, ...(params.extraRecipients ?? [])]
-    .map(({ address, amount }) => ({ type: nightToken, amount, receiverAddress: decodeShieldedAddress(address, network) }));
+    .map(({ address, amount }) => ({ type: token, amount, receiverAddress: decodeShieldedAddress(address, network) }));
   const total = payments.reduce((sum, payment) => sum + payment.amount, 0n);
 
   return repo.withFacade(
@@ -40,9 +41,9 @@ async function shieldedTransfer(repo: WalletDataRepository, params: ShieldedTran
     async ({ bundle, state }) => {
       params.onSenderShieldedAddress?.(MidnightBech32m.encode(networkId, state.shielded.address).asString());
 
-      const shieldedBalance = state.shielded.balances[nightToken] ?? 0n;
+      const shieldedBalance = state.shielded.balances[token] ?? 0n;
       if (shieldedBalance < total) {
-        throw new InsufficientBalanceError(params.insufficient((Number(shieldedBalance) / 1_000_000).toFixed(6)));
+        throw new InsufficientBalanceError(params.insufficient(shieldedBalance));
       }
 
       progress.update('Checking dust...');

@@ -1,7 +1,7 @@
 // Amounts as mn reads and prints them, and the sync timeouts: core's.
 
 import { describe, it, expect } from 'vitest';
-import { nightAmountJson, nightAmountText, nightToMicro, parseAmount } from '../lib/amount.ts';
+import { nightAmountJson, nightAmountText, nightToMicro, parseAmount, parseTokenType, parseTokenUnits } from '../lib/amount.ts';
 import { SYNC_ATTEMPT_REMOTE_TIMEOUT_MS, SYNC_ATTEMPT_TIMEOUT_MS } from '../lib/constants.ts';
 import { UsageError } from '../lib/errors.ts';
 import { ERROR_CODES, EXIT_INVALID_ARGS, classifyError } from '../lib/exit-codes.ts';
@@ -155,5 +155,32 @@ describe('parseAmount and the NIGHT supply', () => {
   it.each(['24000000000.000001', '1000000000000'])('refuses %s as more than all the NIGHT there is', (amount) => {
     expect(() => parseAmount(amount)).toThrow(UsageError);
     expect(() => parseAmount(amount)).toThrow('more than all the NIGHT there is (24000000000)');
+  });
+});
+
+// A token other than NIGHT is named by its raw type and counted in its smallest unit (transfer --token, grant deposit --token, swap make).
+describe('parseTokenType and parseTokenUnits', () => {
+  const TYPE = 'ab'.repeat(32);
+
+  it('takes a raw type of 64 hex characters, in either case, as lowercase', () => {
+    expect(parseTokenType(TYPE.toUpperCase(), 'token')).toBe(TYPE);
+  });
+
+  it.each(['ab', 'zz'.repeat(32), TYPE + '00'])('refuses %s as not a token type, naming the flag', (value) => {
+    expect(() => parseTokenType(value, 'token')).toThrow(UsageError);
+    expect(() => parseTokenType(value, 'token')).toThrow(`--token must be a token type, 64 hex characters, not "${value}"`);
+  });
+
+  it('takes a whole number of the smallest unit exactly, up to a 128-bit coin value', () => {
+    expect(parseTokenUnits('1000')).toBe(1000n);
+    expect(parseTokenUnits(((1n << 128n) - 1n).toString())).toBe((1n << 128n) - 1n);
+  });
+
+  it.each(['0', '1.5', '-3', '007', 'ten'])('refuses %s as not a whole amount above 0', (amount) => {
+    expect(() => parseTokenUnits(amount)).toThrow(`With --token the amount is a whole number of the token's smallest unit, above 0, not "${amount}"`);
+  });
+
+  it('refuses an amount above a 128-bit coin value', () => {
+    expect(() => parseTokenUnits((1n << 128n).toString())).toThrow('a coin\'s value is 128 bits');
   });
 });

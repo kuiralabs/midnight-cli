@@ -3,7 +3,7 @@
 // server before it issues a confirmation token.
 
 import { parseDeviceCode } from './device-code.ts';
-import { type ParsedArgs, getFlag, hasFlag, UsageError, parseAmount, NATIVE_TOKEN_TYPE } from '@kuiralabs/midnight-cli-core';
+import { type ParsedArgs, getFlag, hasFlag, UsageError, parseAmount, parseTokenType, parseTokenUnits, NATIVE_TOKEN_TYPE } from '@kuiralabs/midnight-cli-core';
 
 export const GRANT_SUBCOMMANDS = ['deploy', 'deposit', 'status', 'list', 'issue', 'revoke', 'revoke-all', 'export', 'import', 'device'] as const;
 
@@ -82,15 +82,9 @@ export function isGrantSubcommand(value: string | undefined): value is GrantSubc
 
 /** A raw shielded token type for --token: 64 hex characters, as `mn balance` lists it under shielded.tokens. NIGHT's own (all zeros) is refused: NIGHT is the default and counts in NIGHT, not its smallest unit. */
 function depositTokenOf(token: string): string {
-  if (!/^[0-9a-fA-F]{64}$/.test(token)) throw new UsageError(`--token must be a token type, 64 hex characters, not "${token}"`);
-  if (token === NATIVE_TOKEN_TYPE) throw new UsageError('--token names NIGHT, which a deposit takes without it: leave --token out and give the amount in NIGHT');
-  return token.toLowerCase();
-}
-
-/** A deposit's amount of a token other than NIGHT: a whole number of its smallest unit, read exactly. */
-function tokenValueOf(amount: string): bigint {
-  if (!/^[1-9][0-9]*$/.test(amount)) throw new UsageError(`With --token the amount is a whole number of the token's smallest unit, above 0, not "${amount}"`);
-  return BigInt(amount);
+  const type = parseTokenType(token, 'token');
+  if (type === NATIVE_TOKEN_TYPE) throw new UsageError('--token names NIGHT, which a deposit takes without it: leave --token out and give the amount in NIGHT');
+  return type;
 }
 
 /** A grant's id (32 bytes of hex) or its slot number. */
@@ -132,7 +126,7 @@ export function resolveGrantRequest(args: ParsedArgs): GrantRequest {
       const token = depositTokenOf(flag);
       const [amount] = positionalsFor(args, subcommand, 1, 'one amount of the token');
       if (amount === undefined) throw new UsageError('Missing the amount of the token to deposit, in its smallest unit.\nUsage: midnight grant deposit <amount> --token <type>');
-      return { subcommand, amount, value: tokenValueOf(amount).toString(), token };
+      return { subcommand, amount, value: parseTokenUnits(amount).toString(), token };
     }
     case 'status':
     case 'list':

@@ -207,6 +207,38 @@ describe('resolveTransferRequest — several recipients', () => {
   });
 });
 
+// midnight-city moves an agent's swap tokens between its mn wallet and its owner's phone wallet: a shielded transfer of a token other than NIGHT.
+describe('resolveTransferRequest — a shielded token with --token', () => {
+  const TOKEN = 'ab'.repeat(32);
+
+  it('takes the amounts as whole numbers of the token\'s smallest unit, every recipient paid the token', async () => {
+    saveWallet('bob', RECIPIENT_SEED, true);
+    const r = await request('bob', '1000', RECIPIENT_SHIELDED.undeployed, '25', '--wallet', 'sender', '--shielded', '--token', TOKEN.toUpperCase());
+    expect(r.recipients.map(({ address, amount }) => [address, amount])).toStrictEqual([[RECIPIENT_SHIELDED.undeployed, 1000n], [RECIPIENT_SHIELDED.undeployed, 25n]]);
+    expect(r).toMatchObject({ total: 1025n, shielded: true, token: TOKEN });
+  });
+
+  it('leaves token out for NIGHT', async () => {
+    const r = await request(RECIPIENT_SHIELDED.undeployed, '1.5', '--wallet', 'sender', '--shielded');
+    expect(r).not.toHaveProperty('token');
+    expect(r.total).toBe(1_500_000n);
+  });
+
+  it.each([
+    [[RECIPIENT.undeployed, '10', '--token', 'ab'.repeat(32)], '--token sends a shielded token: add --shielded'],
+    [[RECIPIENT_SHIELDED.undeployed, '10', '--shielded', '--token', '0'.repeat(64)], '--token names NIGHT, which a transfer sends without it'],
+    [[RECIPIENT_SHIELDED.undeployed, '10', '--shielded', '--token', 'abc'], '--token must be a token type, 64 hex characters, not "abc"'],
+    [[RECIPIENT_SHIELDED.undeployed, '1.5', '--shielded', '--token', 'ab'.repeat(32)], 'With --token the amount is a whole number of the token\'s smallest unit, above 0, not "1.5"'],
+    [[RECIPIENT_SHIELDED.undeployed, '10', '--shielded', '--token'], '--token needs a value'],
+  ])('refuses %j as a usage mistake, which an agent sees as INVALID_ARGS', async (argv, message) => {
+    let err: unknown;
+    try { await request(...argv, '--wallet', 'sender'); } catch (e) { err = e; }
+    expect(err).toBeInstanceOf(UsageError);
+    expect((err as Error).message).toContain(message);
+    expect(classifyError(err as Error, codeRegistry(coreCodes, walletCodes)).errorCode).toBe('INVALID_ARGS');
+  });
+});
+
 describe('fundShieldedHint', () => {
   it('points at the airdrop on undeployed only, and at a shielded transfer elsewhere', async () => {
     const { fundShieldedHint } = await import('../lib/wallet/transfer.ts');

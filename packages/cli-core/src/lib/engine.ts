@@ -430,7 +430,7 @@ export interface WalletSyncHooks {
   onSyncDetail?: (detail: string) => void;
 }
 
-/** A shielded payment of NIGHT from a seed's wallet. */
+/** A shielded payment of NIGHT, or of another shielded token, from a seed's wallet. */
 export interface ShieldedTransferParams extends WalletSyncHooks {
   seed: Buffer;
   /** The state root the wallet's caches and open offers live under. */
@@ -441,14 +441,16 @@ export interface ShieldedTransferParams extends WalletSyncHooks {
   networkConfig: NetworkConfig;
   /** The recipient's shielded address on `network`. */
   recipient: string;
-  /** In NIGHT's smallest unit. */
+  /** In the token's smallest unit (NIGHT's when `token` is absent). */
   amount: bigint;
+  /** The shielded token paid, by its raw type (64 lowercase hex, as balance lists it); NIGHT when absent. Every recipient is paid this token. */
+  token?: string;
   /** Further recipients paid in the same transaction after `recipient`, each at a shielded address on `network`, one output each. */
   extraRecipients?: readonly TransferRecipient[];
   /** Says each step, and the time the submit has taken. */
   progress: Spinner;
-  /** The message of the InsufficientBalanceError thrown when the wallet holds less shielded NIGHT than it pays (`amount` and every extra recipient's), given what it holds, in NIGHT. */
-  insufficient: (availableNight: string) => string;
+  /** The message of the InsufficientBalanceError thrown when the wallet holds less of the shielded token than it pays (`amount` and every extra recipient's), given what it holds, in the token's smallest unit. */
+  insufficient: (available: bigint) => string;
   /** Right after another payment the wallet's Dust can be short of this fee: wait when the rest is moments away. */
   waitForDustToCover: boolean;
   /** The paying wallet's own shielded address, once synced. */

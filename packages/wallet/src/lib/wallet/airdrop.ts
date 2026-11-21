@@ -128,7 +128,7 @@ export async function airdropNight(host: Host, options: AirdropNightOptions): Pr
         progress: silentSpinner(steps.update),
         waitForDustToCover: false,
         insufficient: (available) =>
-          `Genesis wallet has insufficient shielded balance: ${available} NIGHT available, ${text} NIGHT requested`,
+          `Genesis wallet has insufficient shielded balance: ${nightAmountText(available)} NIGHT available, ${text} NIGHT requested`,
         log: options.log,
         signal,
         onStatus: (status) => steps.update(status),

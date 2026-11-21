@@ -188,7 +188,8 @@ Every result may carry `warnings`: an array of strings, the notices the command 
 ```jsonc
 {
   "txHash": "00ab...",
-  "amount": "100",                         // NIGHT, as a string
+  "amount": "100",                         // NIGHT, as a string; with --token, the token's smallest unit
+  "token": "ab12...",                      // with --shielded --token only: the token's raw type (64 hex)
   "recipient": "mn_addr_undeployed1...",
   "network": "undeployed",
   "type": "shielded",                      // with --shielded only

@@ -76,3 +76,21 @@ export function nightAmountText(micro: bigint): string {
 export function nightAmountJson(micro: bigint): string {
   return nightAmountText(micro);
 }
+
+/** The most a token amount can be: a coin's value is a Uint<128>. */
+const TOKEN_UNITS_MAX = (1n << 128n) - 1n;
+
+/** A token type as `--<flag>` gives it: its raw type, 64 hex characters (as balance lists it), lowercased. */
+export function parseTokenType(value: string, flag: string): string {
+  if (!/^[0-9a-fA-F]{64}$/.test(value)) throw new UsageError(`--${flag} must be a token type, 64 hex characters, not "${value}"`);
+  return value.toLowerCase();
+}
+
+/** An amount of a token other than NIGHT as `--token` gives it: a whole number of its smallest unit, read exactly. */
+export function parseTokenUnits(amount: string): bigint {
+  const text = amount.trim();
+  if (!/^[1-9][0-9]*$/.test(text)) throw new UsageError(`With --token the amount is a whole number of the token's smallest unit, above 0, not "${amount}"`);
+  const units = BigInt(text);
+  if (units > TOKEN_UNITS_MAX) throw new UsageError(`With --token the amount is at most ${TOKEN_UNITS_MAX} (a coin's value is 128 bits), not ${text}`);
+  return units;
+}

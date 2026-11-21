@@ -68,7 +68,7 @@ describe('readRecipientsFile', () => {
     ['an entry that is not an object', '[{"to": "alice", "amount": "1"}, "bob"]', 'Entry 2 of 2 in', 'is not an object with "to" and "amount"'],
     ['an entry with no recipient', '[{"amount": "1"}]', 'Entry 1 of 1 in', 'has no "to"'],
     ['an entry with no amount', '[{"to": "alice"}]', 'Entry 1 of 1 in', '("alice") has no "amount"'],
-    ['an amount that is a number, not a string', '[{"to": "alice", "amount": 2.5}]', 'Entry 1 of 1 in', '"amount" 2.5, not a string: give the NIGHT as a string, such as "2.5"'],
+    ['an amount that is a number, not a string', '[{"to": "alice", "amount": 2.5}]', 'Entry 1 of 1 in', '"amount" 2.5, not a string: give the amount as a string, such as "2.5"'],
     ['an entry with a field a recipient does not take', '[{"to": "alice", "amount": "1", "memo": "rent"}]', 'Entry 1 of 1 in', 'has "memo", which a recipient doesn\'t take'],
   ])('refuses %s as a usage mistake, saying what is wrong', (_case, contents, where, why) => {
     const at = contents === null ? path.join(dir, 'missing.json') : file('payments.json', contents);
