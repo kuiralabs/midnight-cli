@@ -24,7 +24,15 @@ export interface SwapTerms {
 export interface OfferContents {
   /** The sha256 of the bytes, hex: short enough for a chat message. */
   id: string;
-  terms: SwapTerms;
+  /** What the maker wants back. */
+  want: SwapLeg;
+  /**
+   * What the maker gives, as the bytes show it to anyone: an open offer's
+   * surplus. Absent for an offer made for one wallet, which pays what it gives
+   * to that wallet's shielded address: the coin is sealed to that wallet, which
+   * alone can read it (WalletSession.offerCoinsFor).
+   */
+  give?: SwapLeg;
   /** The nullifiers of the coins it spends, hex: once any of them is on chain, the offer is dead. */
   nullifiers: string[];
 }

@@ -5,7 +5,7 @@
 // engine it ships). Loading an engine loads its SDK, so the loader imports it
 // only when asked.
 
-import type { OfferContents } from './swap-offer.ts';
+import type { OfferContents, SwapLeg } from './swap-offer.ts';
 import type { OpenOffer } from './open-offers.ts';
 import type { NetworkConfig, NetworkName } from './network.ts';
 import type { CallSdkWarnings } from './sdk-warnings.ts';
@@ -37,6 +37,8 @@ export interface EngineKeys {
   shieldedCoinPublicKeyHex(seed: Buffer): string;
   /** Throws, saying why, unless `address` is a bech32m address of that kind on `network`. */
   assertAddress(address: string, kind: 'shielded' | 'unshielded', network: NetworkName): void;
+  /** The coins a swap offer (a sealed transaction, hex) pays the seed's shielded address, read with its keys: what an offer made for that wallet gives it. Throws NotAnOfferError for bytes that aren't a sealed ledger-9 transaction. */
+  offerCoinsFor(txHex: string, seed: Buffer): SwapLeg[];
 }
 
 /** A line of what a transaction is, as an approval prompt shows it. */
@@ -64,7 +66,7 @@ export interface EngineLedger {
   nightTokenId(): string;
   /** What a serialized transaction (hex) is, as an approval prompt shows it; never throws. */
   readTransaction(txHex: string, stage: 'unsealed' | 'sealed'): TransactionDetail[];
-  /** What a swap offer (a sealed transaction, hex) gives and wants, and the coins it spends, from its bytes alone. Throws NotAnOfferError for anything else. */
+  /** What a swap offer (a sealed transaction, hex) wants, what it gives unless it pays that to one wallet, and the coins it spends, from its bytes alone. Throws NotAnOfferError for anything else. */
   readOffer(txHex: string): OfferContents;
   /** The nullifiers of the shielded coins a transaction (hex, sealed or not) spends. Throws when the bytes aren't a ledger-9 transaction. */
   spentNullifiers(txHex: string): string[];
@@ -487,6 +489,8 @@ export interface DAppConnector {
   takeOffer(connectionId: string, txHex: string): Promise<string>;
   /** Cancels open swap offers of this wallet's by spending their coins back to itself; the cancel, sealed, hex, pending until submitted. Refused when it wouldn't spend every coin of every offer. */
   cancelOffers(connectionId: string, offers: readonly OpenOffer[]): Promise<string>;
+  /** The coins a swap offer (sealed, hex) pays this wallet's shielded address, read with its keys: what an offer made for it gives it. Throws NotAnOfferError for bytes that aren't a sealed ledger-9 transaction. */
+  offerCoinsFor(txHex: string): SwapLeg[];
   /** Whether the wallet holds, unspent and in none of its open swap offers, a shielded coin of `token` worth exactly `amount`. */
   holdsFreeCoin(token: string, amount: bigint): boolean;
   /** True if any connection has a balanced-but-not-submitted transaction. */

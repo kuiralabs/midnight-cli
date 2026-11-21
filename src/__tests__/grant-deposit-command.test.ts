@@ -83,6 +83,7 @@ function payerHolding(shielded: Record<string, bigint>): Payer {
     balances: async () => ({ unshielded: {}, shielded, dust: 10n ** 18n }),
     balanceTransaction: unused,
     swap: unused,
+    offerCoinsFor: unused,
     makeOffer: unused,
     takeOffer: unused,
     cancelOffers: unused,

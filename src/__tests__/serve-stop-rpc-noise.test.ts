@@ -33,6 +33,7 @@ const idleConnector: DAppConnector = {
   revertPendingTxs: async () => {},
   handOffPendingTx: () => false,
   takeOffer: async () => { throw new Error('not asked'); },
+  offerCoinsFor: () => { throw new Error('not asked'); },
   cancelOffers: async () => { throw new Error('not asked'); },
   holdsFreeCoin: () => false,
   hasPendingTxs: () => false,

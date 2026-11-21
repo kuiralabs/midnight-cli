@@ -63,7 +63,7 @@ export async function takeSwapOffer(host: Host, options: TakeSwapOfferOptions): 
   const target = networkTargetOf(host, networkChoiceOf(options));
   const { network, networkConfig } = target;
   const offer = await readOfferFile(target.root, options.offer, network, host.engines);
-  checkTerms(offer.contents.terms, agreed);
+  checkTerms(offer.envelope.terms, agreed);
   assertOfferUnexpired(offer.envelope, now);
   const { id } = offer.envelope;
   // A wallet that is mn's own keeps a record of the offers it made: taking one would swap its coins with itself.
@@ -71,8 +71,8 @@ export async function takeSwapOffer(host: Host, options: TakeSwapOfferOptions): 
     const address = await offerWalletAddress(host, target.root, options.wallet, network);
     if (readOpenOffers(target.root, network, address).some((own) => own.id === id)) throw new OwnOfferError(id);
   }
-  options.log?.('swap', `take: offer ${id}, maker gives ${offer.contents.terms.give.amount} of ${offer.contents.terms.give.token}, wants ${offer.contents.terms.want.amount} of ${offer.contents.terms.want.token}`);
-  onProgress?.({ kind: 'offer-checked', network, id, terms: offer.contents.terms });
+  options.log?.('swap', `take: offer ${id}, maker gives ${offer.envelope.terms.give.amount} of ${offer.envelope.terms.give.token}, wants ${offer.envelope.terms.want.amount} of ${offer.envelope.terms.want.token}`);
+  onProgress?.({ kind: 'offer-checked', network, id, terms: offer.envelope.terms });
 
   return withCallSdkWarnings(host.sdkWarnings, options.sdkWarnings, (sdkWarnings) => withSwapSession(target, options, sdkWarnings, async (session) => {
     const steps = progressSteps(onProgress);

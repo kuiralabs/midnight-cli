@@ -60,7 +60,9 @@ export interface SwapOfferStanding {
     readonly network: NetworkName;
     readonly id: string;
     readonly terms: SwapTerms;
+    readonly for?: string;
     readonly expiresAt: Date;
+    readonly nullifiers: readonly string[];
     readonly expired: boolean;
     readonly live: boolean;
     readonly spends: readonly CoinSpend[];
@@ -87,12 +89,15 @@ export interface MadeSwapOffer {
     readonly terms: SwapTerms;
     readonly expiresAt: Date;
     readonly file: string;
+    readonly nullifiers: readonly string[];
+    readonly for?: string;
     readonly split?: CoinSplit;
 }
 export declare function makeSwapOffer(host: Host, options: MakeSwapOfferOptions): Promise<MadeSwapOffer>;
 export interface MakeSwapOfferOptions extends PaidCallOptions<SwapNetworkChosen> {
     terms: SwapTerms;
     expiresAt: Date;
+    for?: string;
     now?: Date;
     receiptWaitMs?: number;
     log?: VerboseLog;
@@ -113,8 +118,9 @@ export interface CancelOutcome {
 export interface MadeOffer {
     envelope: OfferEnvelope;
     file: string;
+    nullifiers: string[];
 }
-export declare function makeOffer(session: WalletSession, engine: Engine, root: string, walletAddress: string, terms: SwapTerms, expiresAt: Date, now?: Date): Promise<MadeOffer>;
+export declare function makeOffer(session: WalletSession, engine: Engine, root: string, walletAddress: string, terms: SwapTerms, expiresAt: Date, now?: Date, forAddress?: string): Promise<MadeOffer>;
 export declare class NoSuchOfferError extends UsageError {
     constructor(id: string);
 }
@@ -418,6 +424,13 @@ export declare const walletCodes: readonly [
         readonly order: 355;
         readonly summary: "A swap offer's coins are already spent: it was taken, or its maker cancelled it, first (also when the node refuses a take or a cancel for that).";
         readonly recovery: "Don't retry. Taking: ask the maker for a new offer. Cancelling: nothing is left to do; mn's record of the offer is closed.";
+    },
+    {
+        readonly code: "OFFER_NOT_FOR_THIS_WALLET";
+        readonly exitCode: 2;
+        readonly order: 356;
+        readonly summary: "A swap offer was made for another wallet (swap make --for): what it gives is paid to that wallet alone, so this one can't take it. Nothing was sent.";
+        readonly recovery: "Don't retry with this wallet. Take it with the wallet it was made for, or ask the maker for an offer made for this wallet's shielded address.";
     }
 ];
 export declare const walletDefinition: CommandDefinition;

@@ -112,6 +112,8 @@ export const ERROR_CODES = {
   NO_TEST_CONFIG: 'NO_TEST_CONFIG',
   /** A swap offer's coins are already spent: taken, or cancelled by its maker. Recovery: ask the maker for a new offer. */
   OFFER_TAKEN: 'OFFER_TAKEN',
+  /** A swap offer made for another wallet: what it gives is paid to that wallet alone. Recovery: take it with that wallet, or ask the maker for an offer for this one. */
+  OFFER_NOT_FOR_THIS_WALLET: 'OFFER_NOT_FOR_THIS_WALLET',
   /** mn's record of a wallet's open swap offers can't be read. Recovery: restore the file, or move it aside. */
   OFFER_RECORD_UNREADABLE: 'OFFER_RECORD_UNREADABLE',
   /** A proving key of the account contract couldn't be had (not published, or the fetch failed). Recovery: set `account-artifacts` to a local build, or retry a failed fetch once. */

@@ -33,12 +33,13 @@ export default async function swapCommand(args: ParsedArgs, ctx: CallContext): P
   switch (args.subcommand) {
     case 'make': {
       // Refuses an offer file that can't be written (it exists, or its folder doesn't or can't be written) before anything is built.
-      const { terms, expiresAt, out } = makeTermsOf(args, now);
+      const { terms, expiresAt, out, for: forAddress } = makeTermsOf(args, now);
       const made = await makeSwapOffer(ctx.host, {
         ...paid,
         payer: payerFor('swap make', ctx),
         terms,
         expiresAt,
+        ...(forAddress === undefined ? {} : { for: forAddress }),
         now,
         onProgress: (event) => {
           if (event.kind !== 'swap-network') return showPaidStep(progress, event);
@@ -46,7 +47,9 @@ export default async function swapCommand(args: ParsedArgs, ctx: CallContext): P
           ctx.output.stderr('\n' + header('Swap: make an offer') + '\n\n');
           ctx.output.stderr(keyValue('Network', event.network) + '\n');
           ctx.output.stderr(keyValue('Gives', legText(terms.give)) + '\n');
-          ctx.output.stderr(keyValue('Wants', legText(terms.want)) + '\n\n');
+          ctx.output.stderr(keyValue('Wants', legText(terms.want)) + '\n');
+          if (forAddress !== undefined) ctx.output.stderr(keyValue('For', forAddress) + '\n');
+          ctx.output.stderr('\n');
         },
       });
       const file = out ?? `offer-${made.id.slice(0, 16)}.json`;
@@ -54,7 +57,7 @@ export default async function swapCommand(args: ParsedArgs, ctx: CallContext): P
       writeFileSync(file, made.file, { flag: 'wx', mode: FILE_MODE });
       if (jsonMode) {
         const split = made.split === undefined ? {} : { split: { txHash: made.split.txHash, ...(made.split.receipt === undefined ? {} : receiptJson(made.split.receipt)) } };
-        ctx.output.result({ subcommand: 'make', network: made.network, id: made.id, file, terms: termsJson(made.terms), expiresAt: made.expiresAt.toISOString(), ...split });
+        ctx.output.result({ subcommand: 'make', network: made.network, id: made.id, file, terms: termsJson(made.terms), ...(made.for === undefined ? {} : { for: made.for }), expiresAt: made.expiresAt.toISOString(), nullifiers: made.nullifiers, ...split });
         return;
       }
       ctx.output.stdout(file + '\n');
@@ -65,7 +68,8 @@ export default async function swapCommand(args: ParsedArgs, ctx: CallContext): P
       ctx.output.stderr('\n' + keyValue('Offer', made.id) + '\n');
       ctx.output.stderr(keyValue('File', file) + '\n');
       ctx.output.stderr(keyValue('Expires', made.expiresAt.toISOString()) + '\n');
-      ctx.output.stderr('\n' + dim('  Hand the file to the taker. Its coins stay committed until it is taken.') + '\n\n');
+      if (made.for !== undefined) ctx.output.stderr(keyValue('For', `${made.for} (only that wallet can take it)`) + '\n');
+      ctx.output.stderr('\n' + dim(`  Hand the file to the ${made.for === undefined ? 'taker' : 'wallet it is for'}. Its coins stay committed until it is taken.`) + '\n\n');
       return;
     }
 
@@ -75,13 +79,14 @@ export default async function swapCommand(args: ParsedArgs, ctx: CallContext): P
       if (!jsonMode) ctx.output.stderr('\n' + header('Swap offer') + '\n\n');
       const standing = await inspectSwapOffer(ctx.host, { ...call, offer, now, onProgress: (event) => progress.report(event) });
       if (jsonMode) {
-        ctx.output.result({ subcommand: 'inspect', network: standing.network, id: standing.id, terms: termsJson(standing.terms), expiresAt: standing.expiresAt.toISOString(), live: standing.live, expired: standing.expired });
+        ctx.output.result({ subcommand: 'inspect', network: standing.network, id: standing.id, terms: termsJson(standing.terms), ...(standing.for === undefined ? {} : { for: standing.for }), expiresAt: standing.expiresAt.toISOString(), nullifiers: standing.nullifiers, live: standing.live, expired: standing.expired });
         return;
       }
       ctx.output.stderr('\n');
       ctx.output.stderr(keyValue('Offer', standing.id) + '\n');
       ctx.output.stderr(keyValue('Network', standing.network) + '\n');
-      ctx.output.stderr(keyValue('Maker gives', legText(standing.terms.give)) + '\n');
+      ctx.output.stderr(keyValue('Maker gives', legText(standing.terms.give) + (standing.for === undefined ? '' : ' (as the file states it: only the wallet it is for can read it, and does when it takes the offer)')) + '\n');
+      if (standing.for !== undefined) ctx.output.stderr(keyValue('For', `${standing.for} (only that wallet can take it)`) + '\n');
       ctx.output.stderr(keyValue('Maker wants', legText(standing.terms.want)) + '\n');
       ctx.output.stderr(keyValue('Expires', `${standing.expiresAt.toISOString()}${standing.expired ? ' (expired)' : ''}`) + '\n');
       ctx.output.stderr(keyValue('Live', standing.takenIn === undefined ? 'yes' : `no: taken in ${spentInText(standing.takenIn)}`) + '\n\n');

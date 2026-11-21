@@ -109,10 +109,10 @@ describe('the accepted flags match the code', () => {
     // Reads the request's flags, and the network and endpoints.
     'prepareGrant(': ['backup', 'cap', 'expires-in', 'max-coin', 'per-call', 'token', 'yes', 'network', 'node', 'indexer-ws', 'proof-server', 'wallet'],
     // The swap request's terms and expiry, and the network and endpoints.
-    'prepareMake(': ['give', 'give-token', 'want', 'want-token', 'expires-in', 'out', 'network', 'node', 'indexer-ws', 'proof-server'],
+    'prepareMake(': ['give', 'give-token', 'want', 'want-token', 'expires-in', 'out', 'for', 'network', 'node', 'indexer-ws', 'proof-server'],
     'prepareTake(': ['give', 'give-token', 'want', 'want-token', 'network', 'node', 'indexer-ws', 'proof-server'],
     // The same, without the network: the handler gives it to the library function.
-    'makeTermsOf(': ['give', 'give-token', 'want', 'want-token', 'expires-in', 'out'],
+    'makeTermsOf(': ['give', 'give-token', 'want', 'want-token', 'expires-in', 'out', 'for'],
     'termsOf(': ['give', 'give-token', 'want', 'want-token'],
     'resolveSeedSource(': ['seed', 'wallet'],
     'resolveSeed(': ['seed', 'wallet'],

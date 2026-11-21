@@ -27,16 +27,23 @@ fee, and submits. Neither side can change the other's terms. Tokens are
 named by their raw type (64 hex) and amounts are in the smallest unit.
 
   midnight swap make --give <n> --give-token <type> --want <n> --want-token <type>
-                     [--expires-in <seconds>] [--out <file>] [--json]
-    → { id, file, terms, expiresAt, network, split? }
+                     [--for <shielded-address>] [--expires-in <seconds>] [--out <file>] [--json]
+    → { id, file, terms, for?, expiresAt, nullifiers, network, split? }
   midnight swap inspect <file> [--json]
-    → { id, terms, expiresAt, live, expired, network }
+    → { id, terms, for?, expiresAt, nullifiers, live, expired, network }
   midnight swap take <file> --give <n> --give-token <type> --want <n> --want-token <type> [--json]
     → { id, txHash, network }
   midnight swap cancel <id> [--json]
     → { id, cancelled, txHash, network }
   midnight swap list [--json]
     → { offers: [{ id, terms, madeAt, expiresAt, expired, taken, takenIn? }], network }
+
+With --for, the offer is made for one wallet: what it gives is paid to that
+shielded address in the offer itself, so only that wallet can take it, and
+the file names it in "for". Anyone else's take is refused before anything
+is built (OFFER_NOT_FOR_THIS_WALLET). What such an offer gives is sealed to
+that wallet: inspect shows it as the file states it, and the wallet checks
+it from the offer's bytes when it takes it.
 
 take states the terms as the maker states them (what the maker gives and
 wants). Before the taker's wallet builds anything, take refuses an offer

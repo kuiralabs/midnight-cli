@@ -58,6 +58,24 @@ describe('make', () => {
   });
 });
 
+describe('make --for', () => {
+  const SHIELDED = 'mn_shield-addr_undeployed1eewyhenzx3mvzh73vsqezm67dd9wg54dnx0c9dqxzyvr7ge8gw2qh866skk5l5etgrdrl7xvr2gffxpkkhctka4v2ylqkt98m24gdxsucc2pf';
+
+  it('reads the shielded address the offer is made for, and none without it', () => {
+    expect(makeTermsOf(parseArgs(['swap', 'make', ...TERMS, '--for', SHIELDED]), NOW).for).toBe(SHIELDED);
+    expect(makeTermsOf(parseArgs(['swap', 'make', ...TERMS]), NOW)).not.toHaveProperty('for');
+  });
+
+  it.each([
+    ['an unshielded address', 'mn_addr_undeployed1xyz'],
+    ['a wallet name', 'bob'],
+  ])('refuses %s as a usage error, before anything is built', (_case, value) => {
+    const args = parseArgs(['swap', 'make', ...TERMS, '--for', value]);
+    expect(() => makeTermsOf(args, NOW)).toThrow(UsageError);
+    expect(() => makeTermsOf(args, NOW)).toThrow(`--for must be the shielded address (mn_shield-addr_...) of the wallet the offer is made for, not "${value}"`);
+  });
+});
+
 describe('take', () => {
   let dir: string;
   beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'mn-swap-take-')); });
@@ -67,7 +85,7 @@ describe('take', () => {
     const read = rcEngine.ledger.readOffer(SWAP_OFFER_HEX);
     const file = join(dir, 'offer.json');
     writeFileSync(file, encodeOfferEnvelope({
-      network: (overrides.network ?? 'undeployed') as 'undeployed', id: read.id, terms: read.terms,
+      network: (overrides.network ?? 'undeployed') as 'undeployed', id: read.id, terms: { give: read.give!, want: read.want },
       expiresAt: overrides.expiresAt ?? new Date(NOW.getTime() + 60_000), tx: overrides.tx ?? SWAP_OFFER_HEX,
     }));
     return file;
@@ -77,7 +95,7 @@ describe('take', () => {
   it('reads a real offer file at the agreed terms', async () => {
     const { offer, agreed, target } = await take(offerFile());
     expect(target.network).toBe('undeployed');
-    expect(offer.contents.terms).toEqual(agreed);
+    expect(offer.envelope.terms).toEqual(agreed);
   });
 
   it('refuses other terms, an expired offer, an offer for another network, and a file whose bytes say otherwise', async () => {

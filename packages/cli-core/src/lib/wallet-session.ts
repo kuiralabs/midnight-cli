@@ -78,10 +78,14 @@ export interface WalletSession {
   swap(give: TokenAmount[], take: TokenPayment[]): Promise<string>;
   /**
    * The maker's half of a shielded swap: it gives `give` and is paid `want` to
-   * its own shielded address, paying no fee (the taker pays the swap's). The
-   * offer (sealed, hex) is handed off: closing the session doesn't cancel it.
+   * its own shielded address, paying no fee (the taker pays the swap's). With
+   * `forAddress` (a shielded address) it also pays `give` to that address, so
+   * only that wallet gets it, and whoever completes the swap only pays `want`.
+   * The offer (sealed, hex) is handed off: closing the session doesn't cancel it.
    */
-  makeOffer(give: SwapLeg, want: SwapLeg): Promise<string>;
+  makeOffer(give: SwapLeg, want: SwapLeg, forAddress?: string): Promise<string>;
+  /** The coins a swap offer (sealed, hex) pays this wallet's shielded address, which only this wallet can read: what an offer made for it gives it. */
+  offerCoinsFor(tx: string): Promise<SwapLeg[]>;
   /**
    * Takes a swap offer (sealed, hex): the offer is validated before anything
    * is built, then this wallet adds its half and the fee. The swap (sealed,
@@ -201,15 +205,20 @@ export function sessionOver(
         options: { payFees: true },
       })) as { tx: string }).tx);
     },
-    async makeOffer(give, want) {
+    async makeOffer(give, want, forAddress) {
       const { shieldedAddress } = (await call('getShieldedAddresses', {})) as { shieldedAddress: string };
+      const toTarget = forAddress === undefined ? [] : [{ kind: 'shielded', type: give.token, value: give.amount, recipient: forAddress }];
       const offer = await build(async () => ((await call('makeIntent', {
         desiredInputs: [{ kind: 'shielded', type: give.token, value: give.amount }],
-        desiredOutputs: [{ kind: 'shielded', type: want.token, value: want.amount, recipient: shieldedAddress }],
+        desiredOutputs: [{ kind: 'shielded', type: want.token, value: want.amount, recipient: shieldedAddress }, ...toTarget],
         options: { intentId: 'random', payFees: false },
       })) as { tx: string }).tx);
       current.connector.handOffPendingTx(SESSION_CONNECTION, offer);
       return offer;
+    },
+    async offerCoinsFor(tx) {
+      if (closed) throw new Error('The wallet session is closed');
+      return current.connector.offerCoinsFor(tx);
     },
     async holdsFreeCoin(leg) {
       if (closed) throw new Error('The wallet session is closed');

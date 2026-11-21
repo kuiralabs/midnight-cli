@@ -64,6 +64,13 @@ export const swapDefinition: CommandDefinition = {
       agent: { type: 'string', description: 'Seconds a taker using mn may take the offer (default a day)' },
     },
     {
+      name: 'for',
+      takesValue: true,
+      subcommands: ['make'],
+      help: ['--for <shielded-address>      make: the one wallet that may take the offer (its mn_shield-addr_...)'],
+      agent: { type: 'string', description: 'Shielded address of the only wallet that may take the offer (default: anyone)' },
+    },
+    {
       name: 'out',
       takesValue: true,
       subcommands: ['make'],
@@ -114,7 +121,8 @@ export const swapDefinition: CommandDefinition = {
     flags: [
       'make                          Make an offer: give --give of --give-token for --want of --want-token;',
       '                              writes the offer file to hand the taker. The offer holds one coin worth',
-      '                              exactly --give: with none free, this wallet splits one first (a fee in Dust)',
+      '                              exactly --give: with none free, this wallet splits one first (a fee in Dust).',
+      '                              With --for, it pays --give to that shielded address: only that wallet can take it',
       'inspect <file>                What an offer file offers, whether it is still live, and its expiry',
       'take <file>                   Take an offer at the terms agreed (--give, --give-token, --want,',
       '                              --want-token, as the maker states them); this wallet pays the fee',
@@ -125,6 +133,7 @@ export const swapDefinition: CommandDefinition = {
       { flag: 'want' },
       { flag: 'want-token' },
       { flag: 'expires-in' },
+      { flag: 'for' },
       { flag: 'out' },
       { flag: 'wallet' },
       { flag: 'network' },
@@ -136,6 +145,7 @@ export const swapDefinition: CommandDefinition = {
     ],
     examples: [
       'midnight swap make --give 10 --give-token 00…01 --want 7 --want-token 00…02',
+      'midnight swap make --give 10 --give-token 00…01 --want 7 --want-token 00…02 --for mn_shield-addr_undeployed1…',
       'midnight swap inspect offer-3fa1….json',
       'midnight swap take offer-3fa1….json --give 10 --give-token 00…01 --want 7 --want-token 00…02',
       'midnight swap cancel 3fa1c0de',
@@ -147,7 +157,9 @@ export const swapDefinition: CommandDefinition = {
       id: 'The offer\'s id: the sha256 of its transaction (make, inspect)',
       file: 'Where the offer file was written (make)',
       terms: 'What the maker gives and wants back: token and amount (smallest unit) each (make, inspect)',
+      for: 'The shielded address of the one wallet the offer is made for, which alone can take it; absent for an offer anyone can take (make, inspect)',
       expiresAt: 'When a taker using mn stops taking the offer (make, inspect)',
+      nullifiers: 'The nullifiers (hex) of the coins the offer spends: once any is on chain, it was taken or cancelled (make, inspect)',
       live: 'Whether none of the offer\'s coins is spent yet (inspect)',
       expired: 'Whether the maker\'s expiry has passed (inspect)',
       txHash: 'The swap\'s transaction identifier (take), or the cancel\'s (cancel; null when the offer was taken already); midnight tx status takes it',
@@ -161,13 +173,13 @@ export const swapDefinition: CommandDefinition = {
   intro: { brief: 'Private swaps through offer files', order: 12.5 },
   needsWalletSdk: true,
   shell: { payer: true },
-  errors: { codes: [RESOLVES_NETWORK, OPENS_WALLET, LOADS_ENGINE, ENGINE_SYNC, PAYS, READS_OFFERS, READS_CHAIN, 'CHAIN_CLOCK_BEHIND', 'NO_PAYER', 'OFFER_EXPIRED', 'OFFER_TAKEN'] },
+  errors: { codes: [RESOLVES_NETWORK, OPENS_WALLET, LOADS_ENGINE, ENGINE_SYNC, PAYS, READS_OFFERS, READS_CHAIN, 'CHAIN_CLOCK_BEHIND', 'NO_PAYER', 'OFFER_EXPIRED', 'OFFER_TAKEN', 'OFFER_NOT_FOR_THIS_WALLET'] },
   load: () => import('./swap.ts'),
   mcp: {
     tools: [
       {
         name: 'midnight_swap_make',
-        description: 'Make a swap offer: the wallet gives one shielded token for another, and the offer file it writes is what to hand the taker (returns pending token). The taker pays the swap\'s fee; with no free coin worth exactly the amount given, the wallet first splits one, for a fee in Dust.',
+        description: 'Make a swap offer: the wallet gives one shielded token for another, and the offer file it writes is what to hand the taker (returns pending token). With `for` (a shielded address), only that wallet can take it. The taker pays the swap\'s fee; with no free coin worth exactly the amount given, the wallet first splits one, for a fee in Dust.',
         annotations: { destructiveHint: true, openWorldHint: true },
         params: [
           { flag: 'give' },
@@ -175,6 +187,7 @@ export const swapDefinition: CommandDefinition = {
           { flag: 'want' },
           { flag: 'want-token' },
           { flag: 'expires-in' },
+          { flag: 'for' },
           { flag: 'out' },
           { flag: 'wallet' },
           { flag: 'network' },
@@ -184,7 +197,8 @@ export const swapDefinition: CommandDefinition = {
         confirmation: {
           describe: (params) => {
             const { network, wallet } = confirmationTarget(params);
-            return `Offer ${describeTerms(params)} from wallet ${wallet} on ${network}, splitting a coin first (a fee in Dust) when none is worth exactly the amount given; that coin stays committed until the offer is taken. The offer file is written to ${offerFileTarget(params)}`;
+            const only = typeof params.for === 'string' && params.for !== '' ? `, for the wallet ${params.for} alone,` : '';
+            return `Offer ${describeTerms(params)}${only} from wallet ${wallet} on ${network}, splitting a coin first (a fee in Dust) when none is worth exactly the amount given; that coin stays committed until the offer is taken. The offer file is written to ${offerFileTarget(params)}`;
           },
           async check(params, call) {
             const { prepareMake } = await import('../lib/swap/request.ts');
@@ -210,7 +224,7 @@ export const swapDefinition: CommandDefinition = {
       },
       {
         name: 'midnight_swap_take',
-        description: 'Take a swap offer at the agreed terms, as the maker states them (returns pending token). Refused before anything is spent when the terms differ, the offer expired, or it was taken. The wallet pays the fee.',
+        description: 'Take a swap offer at the agreed terms, as the maker states them (returns pending token). Refused before anything is spent when the terms differ, the offer expired, was taken, or was made for another wallet. The wallet pays the fee.',
         annotations: { destructiveHint: true, openWorldHint: true },
         params: [
           { name: 'file', schema: { type: 'string', description: 'The offer file' } },
@@ -227,7 +241,7 @@ export const swapDefinition: CommandDefinition = {
           // The user confirms the offer as its file was read and checked.
           async check(_params, call) {
             const { offer, target } = await checkTake(call);
-            const { give, want } = offer.contents.terms;
+            const { give, want } = offer.envelope.terms;
             const wallet = confirmationTarget(_params).wallet;
             return `Take offer ${offer.envelope.id.slice(0, 16)}… on ${target.network} with wallet ${wallet}: pay ${want.amount} of token ${want.token}, get ${give.amount} of token ${give.token}, and pay the fee`;
           },

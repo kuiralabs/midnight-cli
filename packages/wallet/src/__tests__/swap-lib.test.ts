@@ -24,7 +24,9 @@ import { inspectSwapOffer } from '../lib/swap/inspect.ts';
 import { takeSwapOffer } from '../lib/swap/take.ts';
 import { cancelSwapOffer } from '../lib/swap/cancel.ts';
 import { listSwapOffers } from '../lib/swap/list.ts';
-import { refusedByNode, spendsAfterRefusal } from '../lib/swap/offers.ts';
+import { assertOfferForThisWallet, OfferNotForThisWalletError, readOfferFile, refusedByNode, spendsAfterRefusal } from '../lib/swap/offers.ts';
+import { offerCoinsOfSeed } from '../../../../test-support/offer-coins.ts';
+import { OTHER_SEED_HEX, TARGET_SEED_HEX, TARGET_SHIELDED_ADDRESS, TARGETED_GIVE, TARGETED_OFFER_HEX, TARGETED_WANT } from '../../../../test-support/fixtures/targeted-offer.ts';
 import { swapGuidance } from '../commands/swap.guidance.ts';
 import { saveWalletConfig } from '../../../../test-support/plain-wallet.ts';
 import { OFFER_GIVE, OFFER_WANT, SWAP_OFFER_HEX } from '../../../../test-support/fixtures/swap-offer.ts';
@@ -33,7 +35,8 @@ const NOW = new Date('2026-11-02T12:00:00.000Z');
 const SEED = 'c4'.repeat(32);
 const ADDRESS = rcKeys.unshieldedAddresses(Buffer.from(SEED, 'hex')).undeployed;
 const TERMS = { give: { token: OFFER_GIVE, amount: 10n }, want: { token: OFFER_WANT, amount: 7n } };
-const OFFER = rcEngine.ledger.readOffer(SWAP_OFFER_HEX);
+const READ = rcEngine.ledger.readOffer(SWAP_OFFER_HEX);
+const OFFER = { ...READ, terms: { give: READ.give!, want: READ.want } };
 /** The hash of the transaction that spent the offer's coin, as the indexer lists the spend. */
 const SPENT_IN = 'cd'.repeat(32);
 /** The bytes the stand-in indexer serves as that transaction: a real sealed one, the offer's own. */
@@ -145,7 +148,9 @@ describe('inspectSwapOffer', () => {
     indexer = await startOfferIndexer([]);
     const said: unknown[] = [];
     const standing = await inspectSwapOffer(host, { ...on(), offer: offerText(), now: NOW, onProgress: (event) => said.push(event) });
-    expect(standing).toEqual({ network: 'undeployed', id: OFFER.id, terms: TERMS, expiresAt: new Date(NOW.getTime() + 60_000), expired: false, live: true, spends: [] });
+    expect(standing).toEqual({ network: 'undeployed', id: OFFER.id, terms: TERMS, expiresAt: new Date(NOW.getTime() + 60_000), nullifiers: OFFER.nullifiers, expired: false, live: true, spends: [] });
+    // The coins the board's watcher follows: the ones the offer's bytes spend.
+    expect(standing.nullifiers).toEqual(rcEngine.ledger.spentNullifiers(SWAP_OFFER_HEX));
     expect(said).toEqual([{ kind: 'start', message: 'Asking the indexer whether it is still live...' }, { kind: 'done', message: 'Live' }]);
     expect(indexer.asked).toEqual([OFFER.nullifiers]);
   });
@@ -269,6 +274,7 @@ describe('makeSwapOffer with a wallet that opens', () => {
       makeOffer: async (give, want) => { calls.push(`makeOffer ${give.amount} ${want.amount}`); return SWAP_OFFER_HEX; },
       takeOffer: unused,
       cancelOffers: unused,
+      offerCoinsFor: unused,
       holdsFreeCoin: async (leg) => { calls.push(`holdsFreeCoin ${leg.amount}`); return holds; },
       splitCoin: async (leg) => { calls.push(`splitCoin ${leg.amount}`); return 'split-tx'; },
       sign: unused,
@@ -288,6 +294,7 @@ describe('makeSwapOffer with a wallet that opens', () => {
     expect(calls).toEqual(['holdsFreeCoin 10', 'balances', 'splitCoin 10', 'submit split-tx', 'holdsFreeCoin 10', 'makeOffer 10 7', 'close']);
     expect(made.split).toEqual({ txHash: 'ab'.repeat(32) });
     expect(made.id).toBe(OFFER.id);
+    expect(made.nullifiers).toEqual(OFFER.nullifiers);
     expect(said).toContainEqual({ kind: 'done', message: 'Coin split' });
     expect(readOpenOffers(root, 'undeployed', ADDRESS).map((o) => o.id)).toEqual([OFFER.id]);
   });
@@ -471,7 +478,7 @@ describe('losing a race for an offer', () => {
       balances: async () => ({ unshielded: {}, shielded: { [OFFER.terms.want.token]: OFFER.terms.want.amount }, dust: 0n }),
       takeOffer: async () => 'swap-tx',
       cancelOffers: async () => 'cancel-tx',
-      holdsFreeCoin: unused, splitCoin: unused, sign: unused, readTransaction: unused,
+      holdsFreeCoin: unused, offerCoinsFor: unused, splitCoin: unused, sign: unused, readTransaction: unused,
       // The other transaction lands first: its spend is on chain when the node refuses this one.
       submit: async () => { spent.push(OFFER.nullifiers[0]!); throw refuse(); },
       close: async () => {},
@@ -547,7 +554,7 @@ describe('losing a race for an offer', () => {
     const spent: string[] = [];
     const cancelOnce: WalletSession['submit'] = async () => 'ef'.repeat(32);
     const unused = async (): Promise<never> => { throw new Error('not used'); };
-    const session = { network: 'undeployed', cancelOffers: async () => 'cancel-tx', submit: cancelOnce, close: async () => {}, addresses: unused, balanceTransaction: unused, swap: unused, makeOffer: unused, balances: unused, takeOffer: unused, holdsFreeCoin: unused, splitCoin: unused, sign: unused, readTransaction: unused } as WalletSession;
+    const session = { network: 'undeployed', cancelOffers: async () => 'cancel-tx', submit: cancelOnce, close: async () => {}, addresses: unused, balanceTransaction: unused, swap: unused, makeOffer: unused, balances: unused, takeOffer: unused, holdsFreeCoin: unused, offerCoinsFor: unused, splitCoin: unused, sign: unused, readTransaction: unused } as WalletSession;
     const first = await cancelSwapOffer(host, { ...on(), id: OFFER.id.slice(0, 8), payer: { assertCanPay: unused, serve: unused, connect: async () => session }, receiptWaitMs: 0 });
     expect(first).toMatchObject({ cancelled: true, txHash: 'ef'.repeat(32) });
     void spent;
@@ -586,7 +593,7 @@ describe('taking with less than the offer wants', () => {
     const want = OFFER.terms.want;
     const session: WalletSession = {
       network: 'undeployed', addresses: unused, balanceTransaction: unused, swap: unused, makeOffer: unused, cancelOffers: unused,
-      holdsFreeCoin: unused, splitCoin: unused, sign: unused, readTransaction: unused, submit: unused,
+      holdsFreeCoin: unused, offerCoinsFor: unused, splitCoin: unused, sign: unused, readTransaction: unused, submit: unused,
       balances: async () => ({ unshielded: {}, shielded: { [want.token.toUpperCase()]: want.amount - 1n, ['ff'.repeat(32)]: 1_000n }, dust: 0n }),
       takeOffer: async () => { calls.push('takeOffer'); return 'swap-tx'; },
       close: async () => {},
@@ -605,3 +612,60 @@ describe('the swap guidance', () => {
   });
 });
 
+
+// An offer made for one wallet (swap make --for): a real one (fixtures/targeted-offer.ts), read as
+// the wallet it is for and as another, each through a session answering as the rc engine's connector does.
+describe('an offer made for one wallet', () => {
+  const OTHER_SHIELDED = rcKeys.shieldedAddress(Buffer.from(OTHER_SEED_HEX, 'hex'), 'undeployed');
+  const TARGETED_TERMS = { give: { token: TARGETED_GIVE, amount: 10n }, want: { token: TARGETED_WANT, amount: 7n } };
+  const fileOf = (terms = TARGETED_TERMS, forAddress: string | null = TARGET_SHIELDED_ADDRESS) => encodeOfferEnvelope({
+    network: 'undeployed', id: rcEngine.ledger.readOffer(TARGETED_OFFER_HEX).id, terms, expiresAt: new Date(NOW.getTime() + 60_000), tx: TARGETED_OFFER_HEX,
+    ...(forAddress === null ? {} : { for: forAddress }),
+  });
+  /** A session of the wallet with this seed: its shielded address, and the coins an offer pays it, as the engine reads them. */
+  const sessionOf = (seedHex: string): WalletSession => {
+    const unused = async (): Promise<never> => { throw new Error('not used'); };
+    const shielded = rcKeys.shieldedAddress(Buffer.from(seedHex, 'hex'), 'undeployed');
+    return {
+      network: 'undeployed', balances: unused, balanceTransaction: unused, swap: unused, makeOffer: unused, takeOffer: unused, cancelOffers: unused,
+      holdsFreeCoin: unused, splitCoin: unused, sign: unused, submit: unused, readTransaction: unused, close: async () => {},
+      addresses: async () => ({ unshielded: '', shielded, shieldedCoinPublicKey: '', shieldedEncryptionPublicKey: '', dust: '' }),
+      offerCoinsFor: async (tx) => offerCoinsOfSeed(tx, seedHex),
+    };
+  };
+  const read = (text: string) => readOfferFile(root, text, 'undeployed', host.engines);
+
+  it('reads the file: the wallet it is for, and what it gives as the file states it', async () => {
+    const offer = await read(fileOf());
+    expect(offer.envelope.for).toBe(TARGET_SHIELDED_ADDRESS);
+    expect(offer.envelope.terms).toEqual(TARGETED_TERMS);
+    expect(offer.contents).not.toHaveProperty('give');
+  });
+
+  it('refuses a file of its bytes that names no wallet as no offer', async () => {
+    await expect(read(fileOf(TARGETED_TERMS, null))).rejects.toThrow('its transaction pays what it gives to one wallet, but the offer file doesn\'t say which ("for")');
+  });
+
+  it('lets the wallet it is for take it', async () => {
+    await expect(assertOfferForThisWallet(sessionOf(TARGET_SEED_HEX), await read(fileOf()))).resolves.toBeUndefined();
+  });
+
+  it('refuses any other wallet with OFFER_NOT_FOR_THIS_WALLET, naming the wallet it is for', async () => {
+    const err = await assertOfferForThisWallet(sessionOf(OTHER_SEED_HEX), await read(fileOf())).catch((e: Error) => e);
+    expect(err).toBeInstanceOf(OfferNotForThisWalletError);
+    expect(err).toMatchObject({ code: 'OFFER_NOT_FOR_THIS_WALLET', for: TARGET_SHIELDED_ADDRESS });
+    expect((err as Error).message).toContain(`was made for ${TARGET_SHIELDED_ADDRESS}, not this wallet`);
+  });
+
+  it('refuses, as no offer, a file edited to name another wallet, or to state more than its bytes pay', async () => {
+    const forOther = await assertOfferForThisWallet(sessionOf(OTHER_SEED_HEX), await read(fileOf(TARGETED_TERMS, OTHER_SHIELDED))).catch((e: Error) => e);
+    expect(forOther).toMatchObject({ code: 'NOT_AN_OFFER', message: expect.stringContaining('but its transaction pays this wallet nothing') });
+    const more = { ...TARGETED_TERMS, give: { token: TARGETED_GIVE, amount: 11n } };
+    const overstated = await assertOfferForThisWallet(sessionOf(TARGET_SEED_HEX), await read(fileOf(more))).catch((e: Error) => e);
+    expect(overstated).toMatchObject({ code: 'NOT_AN_OFFER', message: expect.stringContaining(`says it gives this wallet 11 of token ${TARGETED_GIVE}, but its transaction pays this wallet 10 of token ${TARGETED_GIVE}`) });
+  });
+
+  it('lets any wallet past the check for an offer anyone can take', async () => {
+    await expect(assertOfferForThisWallet(sessionOf(OTHER_SEED_HEX), await read(offerText()))).resolves.toBeUndefined();
+  });
+});

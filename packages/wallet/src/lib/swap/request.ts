@@ -3,7 +3,7 @@
 
 import { accessSync, constants, readFileSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { type ParsedArgs, getFlag, UsageError, type PayingTarget, resolvePayingTarget, type Host, checkTerms, type SwapLeg, type SwapTerms, assertOfferUnexpired } from '@kuiralabs/midnight-cli-core';
+import { type ParsedArgs, getFlag, UsageError, type PayingTarget, resolvePayingTarget, type Host, checkTerms, type SwapLeg, type SwapTerms, assertOfferUnexpired, looksLikeShieldedAddress } from '@kuiralabs/midnight-cli-core';
 import { readOfferFile, type ReadOffer } from './offers.ts';
 
 /** How long an offer lasts for takers using mn unless the maker says. */
@@ -27,12 +27,25 @@ export function termsOf(args: ParsedArgs): SwapTerms {
   return terms;
 }
 
-/** What `swap make` asks for besides its network: the terms, the expiry, and where the offer file goes. */
+/** What `swap make` asks for besides its network: the terms, the expiry, where the offer file goes, and who it is for. */
 export interface MakeTerms {
   terms: SwapTerms;
   expiresAt: Date;
   /** Where to write the offer file; offer-<id>.json in the working folder when not given. */
   out: string | undefined;
+  /** With --for: the shielded address of the one wallet the offer is made for. */
+  for?: string;
+}
+
+/** --for: the shielded address an offer is made for, checked for its shape (its network is checked when the wallet's engine loads). */
+function forOf(args: ParsedArgs): string | undefined {
+  // A bare --for is refused by getFlag as needing a value.
+  const address = getFlag(args, 'for');
+  if (address === undefined) return undefined;
+  if (!looksLikeShieldedAddress(address)) {
+    throw new UsageError(`--for must be the shielded address (mn_shield-addr_...) of the wallet the offer is made for, not "${address.length > 40 ? address.slice(0, 40) + '…' : address}"`);
+  }
+  return address;
 }
 
 export interface MakeRequest extends MakeTerms {
@@ -75,8 +88,9 @@ export function makeTermsOf(args: ParsedArgs, now: Date): MakeTerms {
   const expiresAt = expiryOf(args, now);
   const terms = termsOf(args);
   const out = getFlag(args, 'out');
+  const forAddress = forOf(args);
   assertOfferFileWritable(out);
-  return { terms, expiresAt, out };
+  return { terms, expiresAt, out, ...(forAddress === undefined ? {} : { for: forAddress }) };
 }
 
 /** A make, checked as far as it can be without a wallet: the expiry, the network and the terms. */
@@ -116,7 +130,7 @@ export async function prepareTake(args: ParsedArgs, root: string, host: Host, no
   const target = resolvePayingTarget(args, 'swap', 'take', root, host);
   const agreed = termsOf(args);
   const offer = await readOfferArg(args, target);
-  checkTerms(offer.contents.terms, agreed);
+  checkTerms(offer.envelope.terms, agreed);
   assertOfferUnexpired(offer.envelope, now);
   return { target, offer, agreed };
 }

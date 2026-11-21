@@ -30,7 +30,7 @@ export function offerReaderSuite(engine: OfferReaderEngine): void {
   describe(`the offer reader (${engine.set} engine)`, () => {
     it('reads an offer\'s terms, id and coins from its bytes alone', () => {
       const offer = engine.readOffer(SWAP_OFFER_HEX);
-      expect(offer.terms).toEqual({ give: { token: OFFER_GIVE, amount: 10n }, want: { token: OFFER_WANT, amount: 7n } });
+      expect({ give: offer.give, want: offer.want }).toEqual({ give: { token: OFFER_GIVE, amount: 10n }, want: { token: OFFER_WANT, amount: 7n } });
       expect(offer.id).toBe(createHash('sha256').update(Buffer.from(SWAP_OFFER_HEX, 'hex')).digest('hex'));
       expect(offer.nullifiers).toHaveLength(1);
       expect(offer.nullifiers[0]).toMatch(/^[0-9a-f]{64}$/);

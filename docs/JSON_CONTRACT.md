@@ -47,6 +47,15 @@ Path, schema, and permissions are stable:
 - Optional: `shieldedAddresses`
 - `addresses` and `shieldedAddresses` are objects keyed by network name
 
+### Swap offer file (`swap make`, experimental)
+
+What a maker hands a taker: JSON, written `0600`. The transaction's bytes are the truth; a taker refuses a file that says otherwise.
+
+- `kind`: `"midnight-swap-offer"`
+- `version`: `1` for an offer anyone can take; `2` for one made for one wallet (`swap make --for`). An mn that reads neither refuses the file as `NOT_AN_OFFER`.
+- `network`, `id` (the sha256 of the transaction, 64 hex), `terms` (`give` and `want`, each `{ token, amount }`, the amount a decimal string in the token's smallest unit), `expiresAt` (ISO 8601), `tx` (the sealed transaction, hex)
+- `for` (version 2 only): the shielded address of the wallet the offer is made for. Its transaction pays `terms.give` to that address and shows anyone only `terms.want`; that wallet reads its coin with its keys when it takes the offer, and any other wallet's take is `OFFER_NOT_FOR_THIS_WALLET`.
+
 ### Config file (`~/.midnight/config.json`)
 
 Valid keys:
@@ -138,6 +147,7 @@ Stable identifiers used in error messages and structured error objects, with the
 | `TERMS_MISMATCH` | 2 | A swap offer's own terms differ from the agreed ones. |
 | `OFFER_EXPIRED` | 2 | A swap offer is past the expiry its maker set. |
 | `OFFER_TAKEN` | 2 | A swap offer's coins are already spent: it was taken, or its maker cancelled it, first (also when the node refuses a take or a cancel for that). |
+| `OFFER_NOT_FOR_THIS_WALLET` | 2 | A swap offer was made for another wallet (swap make --for): what it gives is paid to that wallet alone, so this one can't take it. Nothing was sent. |
 | `OFFER_COINS_IN_USE` | 2 | A spend would use coins an open swap offer of this wallet's holds, cancelling it. |
 | `OFFER_RECORD_UNREADABLE` | 1 | mn's record of a wallet's open swap offers (`~/.midnight/swap-offers/<network>/<address>.json`) can't be read: not JSON, or not the shape mn writes. |
 | `CANCELLED` | 7 | Operation was aborted (SIGINT, or the MCP call was cancelled). |

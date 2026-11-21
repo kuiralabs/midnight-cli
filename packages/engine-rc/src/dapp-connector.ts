@@ -4,7 +4,7 @@
 
 import * as rx from 'rxjs';
 import { type ApprovalOptions, promptApproval, createPhaseTracker, type PhaseTracker, toHex, fromHex, getNetworkId, isDustShortage, isSdkInsufficientFundsError, markingEngineCodes, ProofTimeoutError, DEFAULT_FEE_LIMITS, feeLimitRefusal, pendingLimitRefusal, type FeeLimits, assertSpendsNoOfferCoin, NotAnOfferError, describeLeg, decodeSignPayload, signedMessageBytes, DUST_SHORT_WAIT_MS, planDustWait, sleep, type DustWaitPlan, waitForDustGrowth, TX_TTL_MINUTES, PROOF_TIMEOUT_MS, DUST_RETRY_ATTEMPTS, DUST_RETRY_DELAY_MS, ABANDONED_TX_TIMEOUT_MS, proofTimeoutMessage, submitWithin, type DAppConnector, type DAppConnectorCallbacks, dustGenerationCap, isDroppedFromPool, isDustDoubleSpendRefusal, isFeeShortRefusal, repriceAfterFeeRefusal, priceTransaction, transactionPriceToWire, transactionMismatch, type TransactionStageName } from '@kuiralabs/midnight-cli-core/engine';
-import { type NoticeSink, type WaitSink, sayWhileRunning, secondsText, DustDoubleSpentError, FeeRepricedError, TransactionInvalidatedError, LEDGER_9_FORK_VERSION, type WalletDustLock, type NetworkConfig, createApiError, type RpcHandler, type RpcHandlerContext, type OpenOffer, formatWait, OPERATOR_REJECTED_MESSAGE, APPROVAL_UNAVAILABLE_MESSAGE, PRICE_TRANSACTION_METHOD, mayHoldProjectId } from '@kuiralabs/midnight-cli-core';
+import { type NoticeSink, type WaitSink, sayWhileRunning, secondsText, DustDoubleSpentError, FeeRepricedError, TransactionInvalidatedError, LEDGER_9_FORK_VERSION, type WalletDustLock, type NetworkConfig, createApiError, type RpcHandler, type RpcHandlerContext, type OpenOffer, type SwapLeg, formatWait, OPERATOR_REJECTED_MESSAGE, APPROVAL_UNAVAILABLE_MESSAGE, PRICE_TRANSACTION_METHOD, mayHoldProjectId } from '@kuiralabs/midnight-cli-core';
 import { dim, roughDust, toDust } from '@kuiralabs/midnight-cli-core/ui';
 import { MidnightBech32m, UnshieldedAddress, ShieldedAddress } from '@midnightntwrk/wallet-sdk/address-format';
 import type { TransactionStage, WalletTransaction } from '@midnightntwrk/wallet-sdk';
@@ -16,7 +16,7 @@ import { refusedFeeCheck } from './fee-refusal.ts';
 import { estimateFeeAsBalanced } from './fee-as-balanced.ts';
 import { awaitDustSpendSeen, pendingDustNonces } from './dust-spend-seen.ts';
 import { inspectTxHex } from './tx-inspect.ts';
-import { readOffer, spentNullifiers } from './offer-reader.ts';
+import { offerCoinsFor as offerCoinsOfSeed, readOffer, spentNullifiers } from './offer-reader.ts';
 import { expiredIntents, feeOnlyRefusals, readDAppTransaction, type DAppTxStage, type FeeCheckTransaction } from './fee-only-check.ts';
 import { PartlySignedTransactionError, assertSignable, signRecipe } from './sign-recipe.ts';
 import { fetchPartialSuccessSegments, type SegmentResult, walletsBelowLedger9 } from '@kuiralabs/midnight-chain';
@@ -623,15 +623,17 @@ export function createDAppConnector(options: DAppConnectorOptions): DAppConnecto
    */
   async function takeOffer(connectionId: string, txHex: string): Promise<string> {
     assertWalletsOnLedger9();
-    const { terms } = readOffer(txHex);
+    const { give, want } = readOffer(txHex);
+    // An offer made for this wallet pays what it gives to it in the offer itself: only this wallet's keys read it.
+    const gets = give === undefined ? offerCoinsFor(txHex).filter((coin) => coin.token !== want.token) : [give];
     const offer = adopt(txHex, 'Finalized');
     const context: RpcHandlerContext = { notify: () => {}, connectionId, requestId: 0, metadata: {} };
     const tracker = makeTracker('takeOffer', context);
 
     tracker.start('approve');
     await requireApproval('takeOffer', [
-      { label: 'You give', value: describeLeg(terms.want) },
-      { label: 'You get', value: describeLeg(terms.give) },
+      { label: 'You give', value: describeLeg(want) },
+      { label: 'You get', value: gets.length === 0 ? 'nothing this wallet can read' : gets.map(describeLeg).join(', ') },
       ...inspectTxHex(txHex, 'sealed'),
     ], context);
 
@@ -690,6 +692,11 @@ export function createDAppConnector(options: DAppConnectorOptions): DAppConnecto
     }
     trackPendingTx(connectionId, hex, finalized);
     return hex;
+  }
+
+  /** The coins a swap offer (sealed, hex) pays this wallet's shielded address, read with its shielded keys. */
+  function offerCoinsFor(txHex: string): SwapLeg[] {
+    return offerCoinsOfSeed(txHex, bundle.seeds.shielded);
   }
 
   /** Whether the wallet holds a shielded coin of `token` worth exactly `amount`, unspent and in none of its open swap offers. */
@@ -1309,5 +1316,5 @@ export function createDAppConnector(options: DAppConnectorOptions): DAppConnecto
   }
 
   // Each handler answers with its failure marked by mn's code, its message and causes as they were.
-  return { handlers: markingEngineCodes(handlers), revertPendingTxs, handOffPendingTx, takeOffer, cancelOffers, holdsFreeCoin, hasPendingTxs, dispose };
+  return { handlers: markingEngineCodes(handlers), revertPendingTxs, handOffPendingTx, takeOffer, cancelOffers, offerCoinsFor, holdsFreeCoin, hasPendingTxs, dispose };
 }

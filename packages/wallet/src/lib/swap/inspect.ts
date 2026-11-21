@@ -21,9 +21,13 @@ export interface InspectSwapOfferOptions extends NetworkChoice {
 export interface SwapOfferStanding {
   readonly network: NetworkName;
   readonly id: string;
-  /** What the maker gives and wants back, as the offer's bytes state them. */
+  /** What the maker gives and wants back, as the offer's bytes state them; for an offer made for one wallet, what it gives as its file states it (the bytes seal that to the wallet, which checks it when it takes the offer). */
   readonly terms: SwapTerms;
+  /** The shielded address of the one wallet the offer is made for; absent for an offer anyone can take. */
+  readonly for?: string;
   readonly expiresAt: Date;
+  /** The nullifiers of the coins it spends, as its bytes name them (hex): once any is on chain, it was taken or cancelled. */
+  readonly nullifiers: readonly string[];
   /** Past the maker's expiry: takers using mn refuse it. */
   readonly expired: boolean;
   /** None of its coins is spent: it can be taken. */
@@ -51,5 +55,5 @@ export async function inspectSwapOffer(host: Host, options: InspectSwapOfferOpti
   steps.done(spends.length === 0 ? 'Live' : 'Taken');
   const { envelope } = offer;
   const takenIn = spends.length === 0 ? undefined : await spentInOf(spends[0]!, await host.engines.load(sdkSetOf(network, root)), networkConfig, signal);
-  return { network, id: envelope.id, terms: envelope.terms, expiresAt: envelope.expiresAt, expired, live: spends.length === 0, spends, ...(takenIn === undefined ? {} : { takenIn }) };
+  return { network, id: envelope.id, terms: envelope.terms, ...(envelope.for === undefined ? {} : { for: envelope.for }), expiresAt: envelope.expiresAt, nullifiers: offer.contents.nullifiers, expired, live: spends.length === 0, spends, ...(takenIn === undefined ? {} : { takenIn }) };
 }

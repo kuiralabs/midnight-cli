@@ -4,7 +4,7 @@
 // free coin is worth exactly what it gives, the wallet first splits one (a
 // transfer to itself), and the offer holds only the coin the split made.
 
-import { type Host, throwIfCancelled, type NetworkName, networkTargetOf, progressSteps, withCallSdkWarnings, type SwapTerms, type VerboseLog, UsageError, type WalletSession, type SwapLeg } from '@kuiralabs/midnight-cli-core';
+import { type EngineKeys, type Host, sdkSetOf, throwIfCancelled, type NetworkName, networkTargetOf, progressSteps, withCallSdkWarnings, type SwapTerms, type VerboseLog, UsageError, type WalletSession, type SwapLeg } from '@kuiralabs/midnight-cli-core';
 import { networkChoiceOf } from '../wallet/wallet-call.ts';
 import type { PaidCallOptions } from '../wallet/paid-call.ts';
 import { type Receipt, RECEIPT_WAIT_MS } from '@kuiralabs/midnight-chain';
@@ -23,6 +23,8 @@ export interface MakeSwapOfferOptions extends PaidCallOptions<SwapNetworkChosen>
   terms: SwapTerms;
   /** When takers using mn stop taking the offer (the chain takes it until it is cancelled). */
   expiresAt: Date;
+  /** The shielded address of the one wallet the offer is made for: what it gives is paid to that address, so only that wallet can take it. Anyone can take it when not given. */
+  for?: string;
   /** When the offer is made, as mn's record of the wallet's open offers keeps it; the time of the call when not given. */
   now?: Date;
   /** How long to wait for the indexer to list a split, in milliseconds: RECEIPT_WAIT_MS when not given; 0 does not wait. */
@@ -48,6 +50,10 @@ export interface MadeSwapOffer {
   readonly expiresAt: Date;
   /** The offer file's text, to hand to the taker. */
   readonly file: string;
+  /** The nullifiers of the coins the offer spends (hex): once any is on chain, the offer was taken or cancelled. */
+  readonly nullifiers: readonly string[];
+  /** The shielded address of the one wallet the offer is made for; absent for an offer anyone can take. */
+  readonly for?: string;
   /** The split made first, when no free coin was worth exactly what the offer gives; absent when none was needed. */
   readonly split?: CoinSplit;
 }
@@ -56,6 +62,15 @@ export interface MadeSwapOffer {
 function assertExpiryAhead(expiresAt: Date, now: Date): void {
   if (Number.isNaN(expiresAt.getTime())) throw new UsageError('The offer\'s expiry is not a date: give one after now');
   if (expiresAt.getTime() <= now.getTime()) throw new UsageError(`The offer's expiry ${expiresAt.toISOString()} has already passed: give one after now`);
+}
+
+/** Refuses, as a usage mistake, a --for that is not a shielded address on the network, before the wallet opens. */
+function assertForAddress(keys: EngineKeys, address: string, network: NetworkName): void {
+  try {
+    keys.assertAddress(address, 'shielded', network);
+  } catch (err) {
+    throw new UsageError(`--for is not a shielded address on ${network}: ${(err as Error).message}`);
+  }
 }
 
 /**
@@ -80,8 +95,11 @@ async function assertHolds(session: WalletSession, give: SwapLeg, log: VerboseLo
  * paying a fee in Dust), waits for the indexer to list it and for the wallet
  * to hold the new coin. The coin stays committed until the offer is taken or
  * cancelled. A cancel after the split leaves the split made and no offer.
- * An expiry that is no date or not after `now` is refused before the wallet
- * opens; an offer of more than the wallet holds, before the split.
+ * An expiry that is no date or not after `now`, and a `for` that is not a
+ * shielded address on the network, are refused before the wallet opens; a
+ * `for` that is the wallet's own address, and an offer of more than the
+ * wallet holds, before the split. With `for`, the offer pays what it gives to
+ * that address, and only that wallet can take it.
  */
 export async function makeSwapOffer(host: Host, options: MakeSwapOfferOptions): Promise<MadeSwapOffer> {
   const { terms, expiresAt, signal, onProgress } = options;
@@ -91,11 +109,15 @@ export async function makeSwapOffer(host: Host, options: MakeSwapOfferOptions): 
   assertExpiryAhead(expiresAt, now);
   const target = networkTargetOf(host, networkChoiceOf(options));
   const { network, root, networkConfig } = target;
+  if (options.for !== undefined) assertForAddress((await host.engines.load(sdkSetOf(network, root))).keys, options.for, network);
   onProgress?.({ kind: 'swap-network', network });
   const address = await offerWalletAddress(host, root, options.wallet, network);
 
   return withCallSdkWarnings(host.sdkWarnings, options.sdkWarnings, (sdkWarnings) => withSwapSession(target, options, sdkWarnings, async (session) => {
     const steps = progressSteps(onProgress);
+    if (options.for !== undefined && options.for === (await session.addresses()).shielded) {
+      throw new UsageError('--for is this wallet\'s own shielded address: a wallet can\'t take its own offer. Give the shielded address of the wallet that is to take it.');
+    }
     let split: CoinSplit | undefined;
     if (!(await session.holdsFreeCoin(terms.give))) {
       await assertHolds(session, terms.give, options.log);
@@ -108,8 +130,8 @@ export async function makeSwapOffer(host: Host, options: MakeSwapOfferOptions): 
       steps.done('New coin held');
     }
     steps.start('Making the offer (proving its half)...');
-    const made = await makeOffer(session, await host.engines.for(session.network), root, address, terms, expiresAt, now);
+    const made = await makeOffer(session, await host.engines.for(session.network), root, address, terms, expiresAt, now, options.for);
     steps.done('Offer made');
-    return { network, id: made.envelope.id, terms: made.envelope.terms, expiresAt, file: made.file, ...(split === undefined ? {} : { split }) };
+    return { network, id: made.envelope.id, terms: made.envelope.terms, expiresAt, file: made.file, nullifiers: made.nullifiers, ...(options.for === undefined ? {} : { for: options.for }), ...(split === undefined ? {} : { split }) };
   }));
 }

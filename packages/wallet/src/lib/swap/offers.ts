@@ -5,7 +5,7 @@
 // what the file says, that the terms are the agreed ones, that the maker's
 // expiry hasn't passed, and that none of its coins is spent.
 
-import { sdkSetOf, sleep, throwIfCancelled, SyncTimeoutError, type SwapLeg, type Engine, type HostEngines, type NetworkConfig, type NetworkName, type WalletSession, UsageError, InsufficientBalanceError, checkTerms, type OfferContents, type SwapTerms, assertEnvelopeMatches, assertOfferUnexpired, decodeOfferEnvelope, encodeOfferEnvelope, type OfferEnvelope, closeOpenOffers, readOpenOffers, readSettledOffers, recordOpenOffer, type OpenOffer } from '@kuiralabs/midnight-cli-core';
+import { describeLeg, NotAnOfferError, sdkSetOf, sleep, throwIfCancelled, SyncTimeoutError, type SwapLeg, type Engine, type HostEngines, type NetworkConfig, type NetworkName, type WalletSession, UsageError, InsufficientBalanceError, checkTerms, type OfferContents, type SwapTerms, assertEnvelopeMatches, assertOfferUnexpired, decodeOfferEnvelope, encodeOfferEnvelope, type OfferEnvelope, closeOpenOffers, readOpenOffers, readSettledOffers, recordOpenOffer, type OpenOffer } from '@kuiralabs/midnight-cli-core';
 import { spendsOf, transactionBytesOf, type CoinSpend } from '@kuiralabs/midnight-chain';
 
 /** An offer made: its file's text and what it is. */
@@ -13,20 +13,29 @@ export interface MadeOffer {
   envelope: OfferEnvelope;
   /** The offer file's text. */
   file: string;
+  /** The nullifiers of the coins it spends, as its bytes name them. */
+  nullifiers: string[];
 }
 
 /**
  * Makes an offer with the session's wallet: its half of the swap, proved and
  * signed, read back by `engine` (the session network's), and recorded among
  * the wallet's open offers (under the state root `root`) so its later spends
- * don't cancel it unawares.
+ * don't cancel it unawares. With `forAddress` (a shielded address) the offer
+ * pays what it gives to that wallet, which alone can take it.
  */
-export async function makeOffer(session: WalletSession, engine: Engine, root: string, walletAddress: string, terms: SwapTerms, expiresAt: Date, now: Date = new Date()): Promise<MadeOffer> {
-  const tx = await session.makeOffer(terms.give, terms.want);
+export async function makeOffer(session: WalletSession, engine: Engine, root: string, walletAddress: string, terms: SwapTerms, expiresAt: Date, now: Date = new Date(), forAddress?: string): Promise<MadeOffer> {
+  const tx = await session.makeOffer(terms.give, terms.want, forAddress);
   const read = engine.ledger.readOffer(tx);
-  const envelope: OfferEnvelope = { network: session.network, id: read.id, terms: read.terms, expiresAt, tx };
-  recordOpenOffer(root, session.network, walletAddress, { id: read.id, terms: read.terms, nullifiers: read.nullifiers, madeAt: now, expiresAt });
-  return { envelope, file: encodeOfferEnvelope(envelope) };
+  // The bytes are the truth: what the file states is read back from them, and an offer built otherwise than asked is never handed on.
+  const bytesTerms: SwapTerms = { give: read.give ?? terms.give, want: read.want };
+  if (forAddress === undefined ? read.give === undefined : read.give !== undefined) {
+    throw new Error(`The wallet built an offer ${forAddress === undefined ? 'that pays what it gives to one wallet' : 'that anyone can take'}, which is not what was asked`);
+  }
+  checkTerms(bytesTerms, terms);
+  const envelope: OfferEnvelope = { network: session.network, id: read.id, terms: bytesTerms, expiresAt, tx, ...(forAddress === undefined ? {} : { for: forAddress }) };
+  recordOpenOffer(root, session.network, walletAddress, { id: read.id, terms: bytesTerms, nullifiers: read.nullifiers, madeAt: now, expiresAt });
+  return { envelope, file: encodeOfferEnvelope(envelope), nullifiers: read.nullifiers };
 }
 
 /** How often the wallet is asked whether it holds the coin a split made, in milliseconds. */
@@ -49,7 +58,12 @@ export async function awaitFreeCoin(session: WalletSession, leg: SwapLeg, signal
   }
 }
 
-/** An offer file read and checked against its own bytes, for this network. */
+/**
+ * An offer file read and checked against its own bytes, for this network. The
+ * envelope's terms are the bytes' own, except what an offer made for one
+ * wallet (`envelope.for`) gives: that is sealed to the wallet, and checked
+ * when it takes the offer.
+ */
 export interface ReadOffer {
   envelope: OfferEnvelope;
   contents: OfferContents;
@@ -203,19 +217,54 @@ export function shortOf(leg: SwapLeg, held: bigint, role: string): InsufficientB
   return new InsufficientBalanceError(`The wallet holds ${held} of the shielded token ${leg.token}, and ${role} ${leg.amount}: it is short by ${leg.amount - held}. Receive more of it first.`);
 }
 
+/** An offer made for one wallet, taken by another: what it gives is paid to the wallet it was made for. */
+export class OfferNotForThisWalletError extends Error {
+  readonly code = 'OFFER_NOT_FOR_THIS_WALLET';
+  readonly offerId: string;
+  /** The shielded address the offer file says it was made for. */
+  readonly for: string;
+  constructor(id: string, forAddress: string) {
+    super(`The offer ${id.slice(0, 16)}… was made for ${forAddress}, not this wallet: what it gives is paid to that wallet alone, so this one can't take it. Nothing was sent. Take it with the wallet it was made for, or ask the maker for an offer made for this wallet's shielded address (swap make --for).`);
+    this.name = 'OfferNotForThisWalletError';
+    this.offerId = id;
+    this.for = forAddress;
+    Object.setPrototypeOf(this, OfferNotForThisWalletError.prototype);
+  }
+}
+
+/**
+ * For an offer made for one wallet: refuses it unless its bytes pay this
+ * wallet what the file says it gives, read with the wallet's keys. Another
+ * wallet's offer is OfferNotForThisWalletError; one made for this wallet that
+ * pays it otherwise than its file says is NotAnOfferError. An offer anyone can
+ * take passes.
+ */
+export async function assertOfferForThisWallet(session: WalletSession, offer: ReadOffer): Promise<void> {
+  const { envelope } = offer;
+  if (envelope.for === undefined) return;
+  const { give } = envelope.terms;
+  const coins = await session.offerCoinsFor(envelope.tx);
+  if (coins.some((coin) => coin.token.toLowerCase() === give.token.toLowerCase() && coin.amount === give.amount)) return;
+  const { shielded } = await session.addresses();
+  if (shielded !== envelope.for) throw new OfferNotForThisWalletError(envelope.id, envelope.for);
+  throw new NotAnOfferError(`the offer file says it gives this wallet ${describeLeg(give)}, but its transaction pays this wallet ${coins.length === 0 ? 'nothing' : coins.map(describeLeg).join(', ')}`);
+}
+
 /**
  * Takes an offer with the session's wallet once every check passes: the
- * agreed terms, the expiry, that the offer is live, and that the wallet holds
+ * agreed terms, the expiry, that an offer made for one wallet pays this one
+ * what it says, that the offer is live, and that the wallet holds
  * what the maker wants (INSUFFICIENT_BALANCE before anything is proved,
  * naming the token and both amounts). Submits the swap and returns its hash. An offer taken or cancelled first, found before the swap
  * is built or when the node refuses it, is refused with OfferTakenError.
  */
 export async function takeOffer(session: WalletSession, engine: Engine, offer: ReadOffer, agreed: SwapTerms, networkConfig: NetworkConfig, now: Date = new Date(), signal?: AbortSignal): Promise<string> {
-  checkTerms(offer.contents.terms, agreed);
+  checkTerms(offer.envelope.terms, agreed);
   assertOfferUnexpired(offer.envelope, now);
+  await assertOfferForThisWallet(session, offer);
   const { spends } = await standingOf(offer, networkConfig, now, signal);
   if (spends.length > 0) throw new OfferTakenError(offer.envelope.id, await spentInOf(spends[0]!, engine, networkConfig, signal));
-  const { want } = offer.contents.terms;
+  const { want } = offer.envelope.terms;
   const held = await shieldedHeld(session, want.token);
   if (held < want.amount) throw shortOf(want, held, 'the offer wants');
   const swap = await session.takeOffer(offer.envelope.tx);

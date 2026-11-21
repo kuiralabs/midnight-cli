@@ -27,7 +27,7 @@ describe('swap take', () => {
   it('asks its payer for a session with the shielded side synced', async () => {
     const read = rcEngine.ledger.readOffer(SWAP_OFFER_HEX);
     const file = join(dir, 'offer.json');
-    writeFileSync(file, encodeOfferEnvelope({ network: 'undeployed', id: read.id, terms: read.terms, expiresAt: new Date(Date.now() + 3_600_000), tx: SWAP_OFFER_HEX }));
+    writeFileSync(file, encodeOfferEnvelope({ network: 'undeployed', id: read.id, terms: { give: read.give!, want: read.want }, expiresAt: new Date(Date.now() + 3_600_000), tx: SWAP_OFFER_HEX }));
     const asked: (ConnectOptions | undefined)[] = [];
     const payer: Payer = {
       assertCanPay: async () => { throw new Error('not used'); },

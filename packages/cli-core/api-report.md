@@ -374,6 +374,7 @@ export interface DAppConnector {
     handOffPendingTx(connectionId: string, txHex: string): boolean;
     takeOffer(connectionId: string, txHex: string): Promise<string>;
     cancelOffers(connectionId: string, offers: readonly OpenOffer[]): Promise<string>;
+    offerCoinsFor(txHex: string): SwapLeg[];
     holdsFreeCoin(token: string, amount: bigint): boolean;
     hasPendingTxs(): boolean;
     dispose(): void;
@@ -419,6 +420,7 @@ export interface EngineKeys {
     dustPublicKeyHex(seed: Buffer): string;
     shieldedCoinPublicKeyHex(seed: Buffer): string;
     assertAddress(address: string, kind: 'shielded' | 'unshielded', network: NetworkName): void;
+    offerCoinsFor(txHex: string, seed: Buffer): SwapLeg[];
 }
 export interface HostEngines {
     load(set: SdkSet): Promise<Engine>;
@@ -739,6 +741,7 @@ export declare const ERROR_CODES: {
     readonly CONTRACT_STATE_UNREADABLE: "CONTRACT_STATE_UNREADABLE";
     readonly NO_TEST_CONFIG: "NO_TEST_CONFIG";
     readonly OFFER_TAKEN: "OFFER_TAKEN";
+    readonly OFFER_NOT_FOR_THIS_WALLET: "OFFER_NOT_FOR_THIS_WALLET";
     readonly OFFER_RECORD_UNREADABLE: "OFFER_RECORD_UNREADABLE";
     readonly ACCOUNT_KEYS_UNAVAILABLE: "ACCOUNT_KEYS_UNAVAILABLE";
     readonly CONTRACT_NOT_FOUND: "CONTRACT_NOT_FOUND";
@@ -913,6 +916,7 @@ export interface OfferEnvelope {
     terms: SwapTerms;
     expiresAt: Date;
     tx: string;
+    for?: string;
 }
 export declare class OfferExpiredError extends Error {
     readonly code = "OFFER_EXPIRED";
@@ -1076,9 +1080,17 @@ export declare class NoStateRootError extends Error {
     constructor();
 }
 export declare function checkTerms(offered: SwapTerms, agreed: SwapTerms): void;
+export declare function describeLeg(leg: SwapLeg): string;
+export declare class NotAnOfferError extends Error {
+    readonly code = "NOT_AN_OFFER";
+    constructor(reason: string, options?: {
+        cause?: unknown;
+    });
+}
 export interface OfferContents {
     id: string;
-    terms: SwapTerms;
+    want: SwapLeg;
+    give?: SwapLeg;
     nullifiers: string[];
 }
 export interface SwapLeg {
@@ -1157,7 +1169,8 @@ export interface WalletSession {
     balances(): Promise<WalletBalances>;
     balanceTransaction(tx: string): Promise<string>;
     swap(give: TokenAmount[], take: TokenPayment[]): Promise<string>;
-    makeOffer(give: SwapLeg, want: SwapLeg): Promise<string>;
+    makeOffer(give: SwapLeg, want: SwapLeg, forAddress?: string): Promise<string>;
+    offerCoinsFor(tx: string): Promise<SwapLeg[]>;
     takeOffer(tx: string): Promise<string>;
     holdsFreeCoin(leg: SwapLeg): Promise<boolean>;
     splitCoin(leg: SwapLeg): Promise<string>;
@@ -1590,6 +1603,7 @@ export interface DAppConnector {
     handOffPendingTx(connectionId: string, txHex: string): boolean;
     takeOffer(connectionId: string, txHex: string): Promise<string>;
     cancelOffers(connectionId: string, offers: readonly OpenOffer[]): Promise<string>;
+    offerCoinsFor(txHex: string): SwapLeg[];
     holdsFreeCoin(token: string, amount: bigint): boolean;
     hasPendingTxs(): boolean;
     dispose(): void;
