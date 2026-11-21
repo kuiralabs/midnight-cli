@@ -213,6 +213,13 @@ jobs:
               tarball="$(node scripts/publish-manifest.mjs "$dir" "$RUNNER_TEMP/workspace-packs")"
               tag=""; case "$version" in *-*) tag="--tag next" ;; esac
               npm publish "$tarball" --access public $tag
+              # The shrinkwrap step reads each package's dist from the registry; a version just published can take
+              # a minute or two to be served (0.7.0-rc.0's first run failed on a 404 one second after publishing).
+              for attempt in $(seq 1 20); do
+                if npm view "$name@$version" dist.integrity --prefer-online >/dev/null 2>&1; then break; fi
+                if [ "$attempt" = 20 ]; then echo "::error::$name@$version is not served by npm 10 minutes after publishing"; exit 1; fi
+                sleep 30
+              done
             fi
           done
       # The tree the tests ran on, shipped with mn so a user's npm installs it
