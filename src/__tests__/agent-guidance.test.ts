@@ -93,14 +93,17 @@ describe('sections a package adds', () => {
 });
 
 describe('what the skills say from the registry', () => {
-  it('names every confirmed tool in both skills\' safety rules, and the manual\'s confirmation flow', () => {
+  it('names the signer, and every tool the owner approves, in both skills\' safety rules and the manual\'s approval section', () => {
     const confirmed = installedCommands.tools.filter((tool) => tool.confirmation !== undefined).map((tool) => tool.name);
     expect(confirmed.length).toBeGreaterThan(1);
     for (const text of [skillCore(installedCommands), skillFull(installedCommands)]) {
-      const rule = text.split('\n').find((line) => line.startsWith('- **Some tools use a two-step confirmation token**'))!;
+      const rule = text.split('\n').find((line) => line.startsWith('- **Some tools run only once the owner approves them at mn serve\'s terminal**'))!;
       for (const name of confirmed) expect(rule, name).toContain(`\`${name}\``);
+      expect(text).toContain('- **Every tool runs in mn serve, the signer**');
+      expect(text).toContain('`SIGNER_NOT_RUNNING`');
+      expect(text).not.toContain('midnight_confirm_operation');
     }
-    const flow = agentManual(installedCommands).split('TWO-STEP CONFIRMATION FLOW')[1]!.split('MCP RESOURCES')[0]!;
+    const flow = agentManual(installedCommands).split('APPROVAL AT THE SIGNER')[1]!.split('MCP RESOURCES')[0]!;
     for (const name of confirmed) expect(flow, name).toContain(`  ${name}\n`);
   });
 
@@ -204,7 +207,7 @@ describe('the texts, assembled from the installed packages', () => {
     const shown = [...section.matchAll(/^ {2}(midnight_\w+)/gm)].map((m) => m[1]);
     expect([...shown].sort()).toStrictEqual([...listed].sort());
     expect(section.startsWith(` (${listed.length})\n`)).toBe(true);
-    expect(listed.length).toBe(44);
+    expect(listed.length).toBe(43);
   });
 
   it('lists the grant tools under Grants (experimental), last', () => {
@@ -222,7 +225,7 @@ describe('the texts, assembled from the installed packages', () => {
     const section = toolsSection(agentManual(registry));
     expect(section).not.toContain('Grants (experimental)');
     expect(section).toContain('  Other\n  midnight_grant_status        The wallet\'s account: address, owner key, what it holds, number of grants (see skill).');
-    expect(section.startsWith(' (44)\n')).toBe(true);
+    expect(section.startsWith(' (43)\n')).toBe(true);
   });
 
   it('leaves out a package that is not installed: its sections, its rows and its tools', () => {
@@ -231,7 +234,7 @@ describe('the texts, assembled from the installed packages', () => {
     expect(manual).not.toContain('GRANTS (experimental)');
     expect(manual).not.toContain('NO_ACCOUNT');
     expect(manual).not.toContain('midnight_grant_');
-    expect(toolsSection(manual).startsWith(' (36)\n')).toBe(true);
+    expect(toolsSection(manual).startsWith(' (35)\n')).toBe(true);
     expect(skillCore(registry)).not.toContain('midnight_grant_');
     const full = skillFull(registry);
     expect(full).not.toContain('allowance (experimental)');

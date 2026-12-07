@@ -262,6 +262,14 @@ Run `midnight help --json` for a full capability manifest, or `midnight help --a
 
 The package includes an MCP (Model Context Protocol) server that exposes all wallet operations as typed tools. AI agents call them directly via JSON-RPC over stdio — no shell spawning or output parsing needed.
 
+The MCP server holds no secret and approves nothing. Every tool runs in `mn serve`, the signer, which you start at a terminal and unlock there; a tool that writes (a transfer, a deploy, a grant, removing a wallet) runs only once you approve it at that terminal, where mn serve shows what it will do. The agent can't approve it, and nothing it says in the chat does. Start the signer before your agent calls a tool:
+
+```bash
+mn serve    # asks for mn's passphrase, syncs the wallet, then listens on 127.0.0.1:9932
+```
+
+With no signer running, every tool call fails with `SIGNER_NOT_RUNNING`. To use another port, start `mn serve --port <n>` and set `"env": { "MN_SIGNER": "<n>" }` in the MCP config. A browser page can never run tools, even one allowed with `--allow-origin`.
+
 ### Claude Code
 
 Create `.mcp.json` in your project root:
@@ -335,27 +343,26 @@ Add to `~/.codeium/windsurf/mcp_config.json`:
 
 > **Tip:** If you haven't installed globally, use `"command": "npx"` with `"args": ["-y", "midnight-wallet-cli@latest", "--mcp"]` instead.
 
-> **Passphrase:** mn keeps every secret (wallet seeds, account owner keys) encrypted under one passphrase, which the MCP server cannot ask for. Give it a way to read the passphrase, to let it sign; without one, tools that need a secret are refused and change nothing. Best is a command that prints it from your keychain or password manager, so the passphrase is in no file: `"env": { "MN_PASSPHRASE_COMMAND": "security find-generic-password -w -s mn" }` (macOS; store it once with `security add-generic-password -s mn -a mn -w`). `MN_PASSPHRASE_FILE` names a file only you can read, and `"MN_PASSPHRASE": "<your passphrase>"` puts it in the config file itself, which you then keep readable by you alone. Set the passphrase first in a terminal with `midnight wallet protect`.
+> **Passphrase:** mn keeps every secret (wallet seeds, account owner keys) encrypted under one passphrase. The MCP config needs none: `mn serve` asks for it at its terminal when it starts. To start the signer without typing it, give mn serve's environment a command that prints it from your keychain or password manager (`MN_PASSPHRASE_COMMAND="security find-generic-password -w -s mn" mn serve` on macOS; store it once with `security add-generic-password -s mn -a mn -w`), or `MN_PASSPHRASE_FILE` naming a file only you can read. Set the passphrase first in a terminal with `midnight wallet protect`.
 
 ### Available MCP Tools
 
-Once connected, your AI agent gets access to 44 tools:
+Once connected, your AI agent gets access to 43 tools. "Approved at mn serve" marks the tools that run only once you approve them at the signer's terminal:
 
 | Tool | Description |
 |------|-------------|
-| `midnight_wallet_generate` | Create a named wallet |
+| `midnight_wallet_generate` | Create a named wallet (with `force`, which replaces one: approved at mn serve) |
 | `midnight_wallet_list` | List all wallets (slim by default — see "Agent-slim responses" below) |
 | `midnight_wallet_use` | Set active wallet |
 | `midnight_wallet_info` | Show wallet details (slim by default) |
-| `midnight_wallet_remove` | Remove a wallet |
+| `midnight_wallet_remove` | Remove a wallet (approved at mn serve) |
 | `midnight_info` | Show wallet info (no secrets) |
 | `midnight_balance` | Check NIGHT balance (slim by default) |
 | `midnight_address` | Derive an address from a saved wallet or a seed |
 | `midnight_genesis_address` | Show genesis wallet address |
 | `midnight_inspect_cost` | Show block cost limits |
 | `midnight_airdrop` | Fund wallet from genesis |
-| `midnight_transfer` | Send NIGHT tokens (returns a pending token; confirm with `midnight_confirm_operation`) |
-| `midnight_confirm_operation` | Execute a previously-returned pending operation (transfer/contract confirmation flow) |
+| `midnight_transfer` | Send NIGHT tokens (approved at mn serve) |
 | `midnight_dust_register` | Register UTXOs for dust generation |
 | `midnight_dust_status` | Check dust status (slim by default) |
 | `midnight_tx_status` | What became of a transaction, by its hash: its block, time, fee and result |
@@ -371,22 +378,22 @@ Once connected, your AI agent gets access to 44 tools:
 | `midnight_localnet_logs` | Snapshot of recent logs from each service |
 | `midnight_contract_inspect` | Read circuits, witnesses, ledger shape from a compiled contract; lists `siblings` for multi-contract projects |
 | `midnight_contract_state` | Query a deployed contract's ledger state |
-| `midnight_contract_deploy` | Deploy a compiled contract (returns pending token; confirm with `midnight_confirm_operation`) |
-| `midnight_contract_call` | Call a circuit on a deployed contract (returns pending token; auto-coerces numbers/`"123n"` strings to BigInt and `[0–255]` arrays to Uint8Array) |
+| `midnight_contract_deploy` | Deploy a compiled contract (approved at mn serve, which shows its cost) |
+| `midnight_contract_call` | Call a circuit on a deployed contract (approved at mn serve; auto-coerces numbers/`"123n"` strings to BigInt and `[0–255]` arrays to Uint8Array) |
 | `midnight_test_create` | Generate a CLI or browser test scaffold from the compiled contract |
-| `midnight_swap_make` | Experimental. Make a swap offer of one shielded token for another, written to an offer file (returns pending token) |
+| `midnight_swap_make` | Experimental. Make a swap offer of one shielded token for another, written to an offer file (approved at mn serve) |
 | `midnight_swap_inspect` | Experimental. What a swap offer file offers, whether it is still live, and its expiry |
-| `midnight_swap_take` | Experimental. Take a swap offer at the agreed terms (returns pending token) |
-| `midnight_swap_cancel` | Experimental. Cancel an open swap offer of the wallet's by spending its coins back (returns pending token) |
+| `midnight_swap_take` | Experimental. Take a swap offer at the agreed terms (approved at mn serve) |
+| `midnight_swap_cancel` | Experimental. Cancel an open swap offer of the wallet's by spending its coins back (approved at mn serve) |
 | `midnight_swap_list` | Experimental. The wallet's open swap offers, each with whether it expired or was taken |
 | `midnight_grant_status` | Experimental. The wallet's account: address, owner key, what it holds, number of grants |
 | `midnight_grant_list` | Experimental. Every grant on the account, with its limits and whether it is live |
 | `midnight_grant_request` | Experimental. What issuing from an agent's grant request link would grant (who spends, who they can pay, the limits); issues nothing |
-| `midnight_grant_deploy` | Experimental. Deploy the wallet's account and activate its owner key (returns pending token) |
-| `midnight_grant_deposit` | Experimental. Move shielded NIGHT from the wallet into its account, for grants to spend (returns pending token) |
-| `midnight_grant_issue` | Experimental. Issue the grant a request link asks for (returns pending token) |
-| `midnight_grant_revoke` | Experimental. Revoke one grant by id or slot (returns pending token) |
-| `midnight_grant_revoke_all` | Experimental. Revoke every grant on the account (returns pending token) |
+| `midnight_grant_deploy` | Experimental. Deploy the wallet's account and activate its owner key (approved at mn serve) |
+| `midnight_grant_deposit` | Experimental. Move shielded NIGHT from the wallet into its account, for grants to spend (approved at mn serve) |
+| `midnight_grant_issue` | Experimental. Issue the grant a request link asks for (approved at mn serve) |
+| `midnight_grant_revoke` | Experimental. Revoke one grant by id or slot (approved at mn serve) |
+| `midnight_grant_revoke_all` | Experimental. Revoke every grant on the account (approved at mn serve) |
 
 Every response carries `_serverVersion` so a stale MCP server (CLI on disk says X, responses still say Y) is detectable — see "Stale MCP server" in `docs/SKILL.md`.
 

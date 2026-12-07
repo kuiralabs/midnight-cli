@@ -11,7 +11,8 @@ import { join } from 'node:path';
 import { sourceFiles } from '../../scripts/check-layering.mjs';
 import { installedCommands } from '../lib/installed-commands.ts';
 import { confirmationText, createCommandRegistry, commandHelpSpecs, introBriefs, toolArgv, needsConfirmation, NETWORK_PARAM, type CommandDefinition, getValidNetworkNames, FULL_FLAG, parseArgs, type ParsedArgs, CancelledError, isUsageError, classifyError, EXIT_CANCELLED, type CallContext, type CommandOutcome, type Payer, createSdkWarningRouter } from '@kuiralabs/midnight-cli-core';
-import { CONFIRM_TOOL, listedTools } from '../lib/mcp/registry-tools.ts';
+import { listedTools } from '../lib/mcp/registry-tools.ts';
+import { createToolRunner } from '../lib/mcp/tool-runner.ts';
 import { commandNeedsWalletSdk, dispatchCommand, type ShellProvisions } from '../lib/command-dispatch.ts';
 import { testHost } from '../../test-support/test-host.ts';
 import type { WalletProtector } from '@kuiralabs/midnight-wallet';
@@ -25,11 +26,13 @@ describe('the dispatch (src/lib/command-dispatch.ts, from the registry)', () => 
   const GENERATE_NOTICE = '\n  Note: "midnight generate" is deprecated.\n  Use "midnight wallet generate <name>" instead.\n\n';
   const STATUS_REFUSAL = 'The "status" command is currently being reworked. Check back soon.';
   // Every handler gets its call's signal, so the definitions don't say which do.
-  const SWITCH_BEFORE_REGISTRY: Record<string, { payer?: true; protectors?: true; notice?: string; unavailable?: string }> = {
+  const SWITCH_BEFORE_REGISTRY: Record<string, { payer?: true; protectors?: true; tools?: true; notice?: string; unavailable?: string }> = {
     'address': {}, 'airdrop': {}, 'balance': {}, 'cache': {}, 'config': {},
     'contract': { payer: true }, 'dev': { payer: true }, 'dust': {},
     'generate': { notice: GENERATE_NOTICE }, 'genesis-address': {}, 'grant': { payer: true },
-    'help': {}, 'info': {}, 'inspect-cost': {}, 'localnet': {}, 'manual': {}, 'serve': {},
+    'help': {}, 'info': {}, 'inspect-cost': {}, 'localnet': {}, 'manual': {},
+    // serve runs the MCP server's tool calls, with the shell's tool runner (the signer).
+    'serve': { tools: true },
     // Added since the registry: swap, which pays through the payer as grant does.
     'swap': { payer: true },
     // And tx, which reads the indexer only.
@@ -76,6 +79,7 @@ describe('the dispatch (src/lib/command-dispatch.ts, from the registry)', () => 
     testCommand('plain', {}),
     testCommand('paying', { payer: true }),
     testCommand('protecting', { protectors: true }),
+    testCommand('signing', { tools: true }),
     testCommand('noticed', { notice: 'deprecated\n' }),
     testCommand('refused', { unavailable: 'not now' }),
     testCommand('failing', {}, { exitCode: 3 }),
@@ -86,12 +90,14 @@ describe('the dispatch (src/lib/command-dispatch.ts, from the registry)', () => 
     stdout: () => {},
     stderr: (text: string) => { notices.push(text); },
   };
+  const tools = createToolRunner(testRegistry, { host: testHost() });
   const provisions: ShellProvisions = {
     signal: controller.signal,
     output,
     host: testHost(),
     payer: async () => payer,
     protectors: async () => [protector],
+    tools: async () => tools,
   };
   const run = async (name: string, given: ShellProvisions = provisions) => {
     received.length = 0; notices.length = 0; loaded.length = 0; results.length = 0;
@@ -101,12 +107,13 @@ describe('the dispatch (src/lib/command-dispatch.ts, from the registry)', () => 
   };
 
   // How a command is run from its definition (notice, refusal, cancellation, exit code) is core's runCommand, tested there.
-  it('gives every handler its call\'s signal and output, and the shell\'s payer and protectors only when the definition asks', async () => {
+  it('gives every handler its call\'s signal and output, and the shell\'s payer, protectors and tool runner only when the definition asks', async () => {
     const plain = await run('plain');
     expect(plain.call.args).toBe(plain.args);
     expect(plain.call.ctx.signal).toBe(controller.signal);
     expect(plain.call.ctx.payer).toBeUndefined();
     expect(plain.call.ctx.protectors).toBeUndefined();
+    expect(plain.call.ctx.tools).toBeUndefined();
     expect(results).toStrictEqual([{ ran: 'plain' }]);
     const paying = await run('paying');
     expect(paying.call.ctx.signal).toBe(controller.signal);
@@ -116,6 +123,11 @@ describe('the dispatch (src/lib/command-dispatch.ts, from the registry)', () => 
     expect(protecting.call.ctx.signal).toBe(controller.signal);
     expect(protecting.call.ctx.payer).toBeUndefined();
     expect(protecting.call.ctx.protectors).toStrictEqual([protector]);
+    expect(protecting.call.ctx.tools).toBeUndefined();
+    const signing = await run('signing');
+    expect(signing.call.ctx.tools).toBe(tools);
+    expect(signing.call.ctx.payer).toBeUndefined();
+    expect(signing.call.ctx.protectors).toBeUndefined();
   });
 
   it('refuses status without loading it, as a usage error like a command not installed', async () => {
@@ -186,9 +198,9 @@ describe('the intro\'s briefs', () => {
 
 describe('the MCP tools, generated from the registry', () => {
   const tools = listedTools(registry);
-  it('lists the registry\'s tools in its order, the server\'s confirm tool last', () => {
-    expect(tools.map((t) => t.name)).toStrictEqual([...registry.tools.map((t) => t.name), CONFIRM_TOOL.name]);
-    expect(tools.at(-1)).toStrictEqual(CONFIRM_TOOL);
+  it('lists the registry\'s tools in its order, and no tool of the server\'s own (approval is the signer\'s)', () => {
+    expect(tools.map((t) => t.name)).toStrictEqual(registry.tools.map((t) => t.name));
+    expect(tools.map((t) => t.name)).not.toContain('midnight_confirm_operation');
   });
 
   it('has, in each schema, exactly the tool\'s own params and the flags of its command that agents may pass and that apply to its subcommand', () => {
@@ -305,7 +317,7 @@ describe('the MCP tools, generated from the registry', () => {
     ['midnight_wallet_info', {}, args('wallet', 'info', [], {})],
     ['midnight_wallet_info', { name: '', full: true }, args('wallet', 'info', [], { [FULL_FLAG]: true })],
     ['midnight_wallet_info', { name: 'bob' }, args('wallet', 'info', ['bob'], {})],
-    // Run once the user has confirmed: --yes, so the CLI asks no second time.
+    // Run once the owner has approved it at the signer: --yes, so the CLI asks no second time.
     ['midnight_wallet_remove', { name: 'bob' }, args('wallet', 'remove', ['bob'], { yes: true })],
     ['midnight_info', { wallet: 'alice' }, args('info', undefined, [], { wallet: 'alice' })],
     ['midnight_balance', { address: 'mn_addr_x', network: 'preview', 'indexer-ws': 'ws://i', full: true }, args('balance', 'mn_addr_x', [], { network: 'preview', 'indexer-ws': 'ws://i', [FULL_FLAG]: true })],

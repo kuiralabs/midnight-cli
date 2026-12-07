@@ -51,6 +51,7 @@ describe('each installed command', () => {
       expect(entry.provisions, command.name).toStrictEqual([
         ...(command.shell.payer === true ? ['payer'] : []),
         ...(command.shell.protectors === true ? ['protectors'] : []),
+        ...(command.shell.tools === true ? ['tools'] : []),
       ]);
     }
   });

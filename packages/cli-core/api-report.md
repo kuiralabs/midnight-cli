@@ -104,6 +104,7 @@ export interface CallContext<Protector = unknown> {
     readonly host: Host;
     readonly payer?: Payer;
     readonly protectors?: readonly Protector[];
+    readonly tools?: ToolRunner;
     warn(message: string): void;
 }
 export declare function callDiagnostics(verbose: boolean, write: (line: string) => void): CallDiagnostics;
@@ -292,6 +293,8 @@ export interface RpcHandlerContext {
     connectionId: string;
     requestId: number | string;
     metadata: Record<string, unknown>;
+    origin?: string;
+    signal?: AbortSignal;
 }
 export declare const BALANCE_CHECK_TIMEOUT_MS = 60000;
 export declare const COUNTER_DEPLOY_DUST = 1240000000000000n;
@@ -740,6 +743,8 @@ export declare const ERROR_CODES: {
     readonly CONTRACT_INFO_INVALID: "CONTRACT_INFO_INVALID";
     readonly SERVE_PORT_IN_USE: "SERVE_PORT_IN_USE";
     readonly APPROVAL_UNAVAILABLE: "APPROVAL_UNAVAILABLE";
+    readonly APPROVAL_REFUSED: "APPROVAL_REFUSED";
+    readonly SIGNER_NOT_RUNNING: "SIGNER_NOT_RUNNING";
     readonly COMMAND_FAILED: "COMMAND_FAILED";
     readonly CONTRACT_ASSERTION_FAILED: "CONTRACT_ASSERTION_FAILED";
     readonly CONTRACT_NOT_COMPILED: "CONTRACT_NOT_COMPILED";
@@ -1042,6 +1047,7 @@ export interface CommandRun<Protector = unknown> {
     readonly onProgress?: (message: string) => void;
     readonly payer?: Provided<Payer>;
     readonly protectors?: Provided<readonly Protector[]>;
+    readonly tools?: Provided<ToolRunner>;
 }
 export type Provided<T> = T | (() => Promise<T>);
 export declare function runCommand<Protector = unknown>(definition: RunnableDefinition, args: ParsedArgs, run: CommandRun<Protector> & {
@@ -1122,6 +1128,24 @@ export declare class TermsMismatchError extends Error {
     readonly agreed: SwapTerms;
     readonly offered: SwapTerms;
     constructor(agreed: SwapTerms, offered: SwapTerms);
+}
+export interface PreparedToolCall {
+    readonly tool: string;
+    readonly params: Readonly<Record<string, unknown>>;
+    readonly approval?: ToolApproval;
+}
+export interface ToolApproval {
+    readonly description: string;
+    readonly network: string;
+    readonly wallet?: string;
+}
+export interface ToolRunner {
+    prepare(tool: string, params: Readonly<Record<string, unknown>>, options?: ToolRunOptions): Promise<PreparedToolCall>;
+    run(call: PreparedToolCall, options?: ToolRunOptions): Promise<Record<string, unknown>>;
+}
+export interface ToolRunOptions {
+    readonly signal?: AbortSignal;
+    readonly onProgress?: (message: string) => void;
 }
 export declare function carriesOwnCode(failure: unknown): boolean;
 export declare function isTransientNetworkFailure(failure: unknown): boolean;
@@ -1215,14 +1239,14 @@ export declare const coreCodes: readonly [
         readonly exitCode: 2;
         readonly order: 220;
         readonly summary: "The passphrase given (`MN_PASSPHRASE`, `MN_PASSPHRASE_FILE` or `MN_PASSPHRASE_COMMAND`) is not the one mn's secrets were encrypted with, or a sealed file was changed.";
-        readonly recovery: "Ask the user to correct the passphrase source in the MCP server's environment. Nothing was changed.";
+        readonly recovery: "Ask the user to correct the passphrase source mn serve was started with (or type it at its terminal). Nothing was changed.";
     },
     {
         readonly code: "PASSPHRASE_REQUIRED";
         readonly exitCode: 2;
         readonly order: 230;
-        readonly summary: "A tool needed a secret (a wallet's seed, an account's owner key) and no passphrase could be had: none of `MN_PASSPHRASE`, `MN_PASSPHRASE_FILE` and `MN_PASSPHRASE_COMMAND` is set, and there is no terminal to ask at (the MCP server has none).";
-        readonly recovery: "Ask the user to set one of them in the MCP server's environment and restart it: `MN_PASSPHRASE_COMMAND` (a keychain or password manager) keeps the passphrase out of the config file. Never ask them to type the passphrase into the chat.";
+        readonly summary: "A tool needed a secret (a wallet's seed, an account's owner key) and no passphrase could be had: none of `MN_PASSPHRASE`, `MN_PASSPHRASE_FILE` and `MN_PASSPHRASE_COMMAND` is set, and there is no terminal to ask at (an MCP tool runs in mn serve, which asks at its terminal when it has one).";
+        readonly recovery: "Ask the user to restart mn serve at a terminal, where they type the passphrase, or with one of them set: `MN_PASSPHRASE_COMMAND` (a keychain or password manager) keeps it out of files. The MCP server needs none. Never ask them to type the passphrase into the chat.";
     },
     {
         readonly code: "NETWORK_ERROR";
@@ -1503,6 +1527,16 @@ export interface ApprovalOptions {
     prompter: Prompter | null;
     notice: NoticeSink;
 }
+export interface ApprovalRequest {
+    method: string;
+    dappName?: string;
+    network: string;
+    details: ApprovalDetail[];
+    feeOnly?: boolean;
+    revealsSecret?: boolean;
+    agentTool?: boolean;
+}
+export type ApprovalResult = 'approve' | 'reject' | 'unavailable';
 export declare function promptApproval(request: ApprovalRequest, options: ApprovalOptions): Promise<ApprovalResult>;
 export declare function bindCachesToIndexer(network: string, indexerUrl: string, root: string): IndexerChange | undefined;
 export declare function describeIndexerChange(network: string, change: IndexerChange): string;

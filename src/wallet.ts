@@ -17,7 +17,7 @@ import { ignoreClosedReaders } from './lib/closed-reader.ts';
 
 // --mcp: start MCP server instead of CLI (for: npx midnight-wallet-cli --mcp)
 if (process.argv.includes('--mcp')) {
-  await ensureHeapForSync(); // MCP server runs facades on demand — give it the same headroom
+  // The tools run in the signer (mn serve), so the server needs no extra heap.
   await import('./mcp-server.ts');
 } else {
 
@@ -108,6 +108,11 @@ async function run(): Promise<CommandOutcome | void> {
     payer: async () => (await import('@kuiralabs/midnight-connect')).servePayer,
     // wallet protect also seals grant's accounts, through the protector grant provides.
     protectors: async () => [(await import('@kuiralabs/midnight-grant')).accountProtector],
+    // serve runs the MCP server's tool calls in this process, with this host: its terminal and its unlocked passphrase.
+    tools: async () => (await import('./lib/mcp/tool-runner.ts')).createToolRunner(installedCommands, {
+      host,
+      payer: async () => (await import('@kuiralabs/midnight-connect')).servePayer,
+    }),
   });
 }
 

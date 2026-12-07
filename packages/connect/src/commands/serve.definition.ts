@@ -127,6 +127,11 @@ export const serveDefinition: CommandDefinition = {
       'endpoint URLs carry your Blockfrost project id, which a dApp needs to',
       'reach them, so serve asks once per connection before it gives them',
       '(--approve-all gives them without asking).',
+      '',
+      'serve is also the signer of mn\'s MCP server (midnight-wallet-mcp): the',
+      'server holds no secret and sends each tool call here, to run in this',
+      'process. A tool that writes runs only once approved at this terminal,',
+      'whatever the flags above; a browser page can\'t run tools.',
     ],
     examples: [
       'midnight serve',
@@ -147,7 +152,7 @@ export const serveDefinition: CommandDefinition = {
   },
   intro: { brief: 'DApp Connector server', order: 16 },
   needsWalletSdk: true,
-  shell: {},
+  shell: { tools: true },
   errors: { codes: [RESOLVES_NETWORK, OPENS_WALLET, LOADS_ENGINE, ENGINE_SYNC, PAYS, READS_OFFERS, READS_CHAIN, 'CHAIN_CLOCK_BEHIND', 'SERVE_PORT_IN_USE'] },
   load: () => import('./serve.ts'),
 };

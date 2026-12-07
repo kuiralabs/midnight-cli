@@ -5,7 +5,7 @@
 
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { accountImportRule, findLayeringProblems, importRule, importedModules, processCodeRule, testProblems } from '../../scripts/check-layering.mjs';
+import { accountImportRule, findLayeringProblems, importRule, importedModules, importsOf, processCodeRule, testProblems } from '../../scripts/check-layering.mjs';
 
 const ROOT = join(import.meta.dirname, '..', '..');
 const FIXTURES = join(import.meta.dirname, 'fixtures', 'layering');
@@ -133,5 +133,13 @@ describe('a workspace package imported by its entry points', () => {
     // So a package that may not read the SDK's errors is refused them through the barrel too.
     expect(importRule('lib/facade.ts', 'lib/sdk-errors.ts')).toBe("wallet → the SDK's errors (only an engine reads them)");
     expect(modules(null)).toContain('packages/cli-core/src/lib/wallet-cache.ts');
+  });
+
+  // Regression: test.ts's `import('@kuiralabs/midnight-connect').then(({ serveWalletContractKeys }) => …)` was read as importing `then`, so the whole barrel, and test reached every connect code.
+  it('reads the names an import() destructures in its .then', () => {
+    const file = join(ROOT, 'packages', 'dev', 'src', 'commands', 'test.ts');
+    const connect = importsOf(file).find((each) => each.dynamic && each.specifier === '@kuiralabs/midnight-connect')!;
+    expect(connect.names).toStrictEqual([{ name: 'serveWalletContractKeys', typeOnly: false }]);
+    expect(importedModules(file, connect)!.modules!.map((each) => fromRoot(each.file))).toStrictEqual(['packages/connect/src/lib/serve-manager.ts']);
   });
 });

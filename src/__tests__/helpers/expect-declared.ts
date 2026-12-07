@@ -41,10 +41,17 @@ export async function declaredOutcome<T>(command: string, call: Promise<T>): Pro
   }
 }
 
-/** For an MCP tool's result: when it is an error (`error: true`), its code is one the tool's command can end with. */
+/**
+ * For an MCP tool's result: when it is an error (`error: true`), its code is
+ * one the tool's command can end with, or one of the signer's: no signer
+ * running, and for a tool behind confirmation, the owner refusing it or
+ * nobody there to ask.
+ */
 export function expectDeclaredToolResult(tool: string, result: Readonly<Record<string, unknown>>): void {
   if (result.error !== true) return;
   const registered = installedCommands.tools.find((each) => each.name === tool);
   if (registered === undefined) throw new Error(`No installed tool "${tool}"`);
+  const signer = ['SIGNER_NOT_RUNNING', ...(registered.confirmation === undefined ? [] : ['APPROVAL_REFUSED', 'APPROVAL_UNAVAILABLE'])];
+  if (signer.includes(String(result.code))) return;
   expectDeclaredCode(registered.command.name, result.code);
 }

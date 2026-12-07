@@ -1,9 +1,7 @@
 // The MCP server's tools, from the command registry: each command's
 // definition gives its tools' names, descriptions (ending with the codes its
 // command can end with), annotations, schemas, argv mapping and confirmation; the
-// server runs the command's own handler. The
-// server's one tool of its own, midnight_confirm_operation, redeems the tokens
-// the confirmation flow gives.
+// signer (mn serve, through tool-runner.ts) runs the command's own handler.
 
 import { captureCommand, type CommandRun, DEFAULT_WALLET_NAME, getEndpointOverridesForNetwork, loadCliConfig, resolveNetworkName, type CommandRegistry, type ParsedArgs, type RegisteredTool, type ToolAnnotations, type ToolInputSchema, confirmationText, toolArgv, toolDescription } from '@kuiralabs/midnight-cli-core';
 
@@ -15,19 +13,11 @@ export interface ListedTool {
   readonly annotations?: ToolAnnotations;
 }
 
-/** The server's own tool: the confirm step, which redeems a pending token. */
-export const CONFIRM_TOOL: ListedTool = {
-  name: 'midnight_confirm_operation',
-  description: 'Redeem a pending token (confirm step).',
-  inputSchema: { type: 'object', properties: { token: { type: 'string' } }, required: ['token'] },
-  annotations: { destructiveHint: true, openWorldHint: true },
-};
-
-/** tools/list: every tool the installed commands define, in the registry's order, then the confirm tool. */
+/** tools/list: every tool the installed commands define, in the registry's order. */
 export function listedTools(registry: CommandRegistry): ListedTool[] {
-  return [...registry.tools.map((tool) => ({ ...tool, description: toolDescription(registry, tool) })), CONFIRM_TOOL].map((tool) => ({
+  return registry.tools.map((tool) => ({
     name: tool.name,
-    description: tool.description,
+    description: toolDescription(registry, tool),
     inputSchema: tool.inputSchema,
     ...(tool.annotations ? { annotations: tool.annotations } : {}),
   }));
@@ -38,7 +28,7 @@ export function findTool(registry: CommandRegistry, name: string): RegisteredToo
   return registry.tools.find((tool) => tool.name === name);
 }
 
-/** The server's stderr: where a call's text for the person goes, never the protocol channel on stdout. */
+/** The process's stderr: where a call's text for the person goes, never a protocol channel on stdout. */
 const serverStderr = (text: string): void => { process.stderr.write(text); };
 
 /** Runs the tool's command with `args` (core's `captureCommand`), its text on the server's stderr, and returns its JSON result. */
@@ -79,9 +69,9 @@ export function endpointOverridesNote(tool: RegisteredTool, params: Readonly<Rec
  * The parameters of a call behind confirmation with the wallet and network
  * it acts as pinned: for a tool that takes a wallet, the one given or else
  * the active one, and the network given or else the saved one, both under
- * the state root `root`, as they are when the call is requested. The token
- * keeps these, so the text the user confirms names them and confirming runs
- * as them, even if the active wallet or network changed in between.
+ * the state root `root`, as they are when the call is requested. The call
+ * keeps these, so the text the owner approves names them and approving runs
+ * as them, even if the active wallet or network changed while they were asked.
  */
 export function pinConfirmedTarget(tool: RegisteredTool, params: Readonly<Record<string, unknown>>, root: string): Record<string, unknown> {
   const properties = tool.inputSchema.properties;
@@ -96,7 +86,7 @@ export function pinConfirmedTarget(tool: RegisteredTool, params: Readonly<Record
 
 /**
  * For a tool behind confirmation: runs its check, which throws when the call
- * can't run, and returns the text the user confirms (the check's own, or the
+ * can't run, and returns the text the owner approves (the check's own, or the
  * definition's from the parameters), naming any endpoint the call is sent to
  * other than the network's own.
  */

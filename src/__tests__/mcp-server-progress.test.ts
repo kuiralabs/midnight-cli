@@ -1,6 +1,7 @@
 // A tool call that asks for progress gets what the command's spinners say as
-// progress notifications, though the command runs in --json mode. Run through
-// this checkout's MCP server as a real process, with a temporary home: the
+// progress notifications, though the command runs in --json mode, in the
+// signer (helpers/signer.ts), whose mn_progress the server passes on. Run
+// through this checkout's MCP server as a real process, with a temporary home: the
 // indexer is an endpoint the test runs that refuses every connection, so
 // nothing reaches a chain. It keeps its port while the tests run: a port
 // merely closed could be taken by another test under load.
@@ -16,6 +17,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import type { JSONRPCMessage, Progress } from '@modelcontextprotocol/sdk/types.js';
 import { startRefusingEndpoint } from '../../test-support/stand-in-indexer.ts';
 import { expectDeclaredToolResult } from './helpers/expect-declared.ts';
+import { startSigner, type TestSigner } from './helpers/signer.ts';
 
 const REPO = fileURLToPath(new URL('../..', import.meta.url));
 const TSX = path.join(REPO, 'node_modules', '.bin', 'tsx');
@@ -27,6 +29,10 @@ const fromServer: JSONRPCMessage[] = [];
 const fromClient: JSONRPCMessage[] = [];
 let refusing: { port: number; close(): Promise<void> };
 let aliceAddress: string;
+let signer: TestSigner;
+
+/** `env` without the passphrase: the server needs none, the signer has it. */
+const withoutPassphrase = (env: Record<string, string>): Record<string, string> => Object.fromEntries(Object.entries(env).filter(([key]) => key !== 'MN_PASSPHRASE'));
 
 beforeAll(async () => {
   home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mn-mcp-progress-home-')));
@@ -34,9 +40,10 @@ beforeAll(async () => {
   const generated = execFileSync(TSX, [path.join(REPO, 'src', 'wallet.ts'), 'wallet', 'generate', 'alice', '--network', 'undeployed', '--json'], { env, encoding: 'utf8' });
   aliceAddress = JSON.parse(generated).addresses.undeployed;
   refusing = await startRefusingEndpoint();
+  signer = await startSigner({ home });
 
   client = new Client({ name: 'mn-test', version: '0' });
-  const transport = new StdioClientTransport({ command: TSX, args: [path.join(REPO, 'src', 'mcp-server.ts')], env, stderr: 'ignore' });
+  const transport = new StdioClientTransport({ command: TSX, args: [path.join(REPO, 'src', 'mcp-server.ts')], env: { ...withoutPassphrase(env), MN_SIGNER: String(signer.port) }, stderr: 'ignore' });
   await client.connect(transport);
   // Watch the channel both ways, beneath the client: the client drops a
   // progress notification that arrives in the same read as its call's answer
@@ -70,6 +77,7 @@ function progressOnChannel(token: unknown): Array<Progress & { at: number }> {
 afterAll(async () => {
   await client?.close();
   await refusing?.close();
+  await signer?.close();
   fs.rmSync(home, { recursive: true, force: true });
 });
 

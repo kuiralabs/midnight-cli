@@ -33,7 +33,9 @@ Each error carries a `code`, and `classifyError(err, registry)` gives its code a
 | Code | Exit | What went wrong | What to do |
 |------|------|-----------------|------------|
 | `SERVE_PORT_IN_USE` | 1 | The port mn serve was to use is taken by a process that can't serve this command (another program, or an mn serve for another network, chain or wallet). | The message names the port and how to find the process on it: ask the user to stop that process, or run on another port. |
-| `APPROVAL_UNAVAILABLE` | 1 | A request to mn serve needed approval and nobody could be asked: the serve has no terminal and was not started to approve it without asking. | Ask the user to restart mn serve with --approve-all (or --approve-fees for a wallet that only pays an agent's Dust fee), or to run it at a terminal. |
+| `APPROVAL_UNAVAILABLE` | 1 | A request to mn serve needed approval and nobody could be asked: the serve has no terminal and was not started to approve it without asking. | For an MCP tool call, ask the user to run mn serve at a terminal: only a person there approves an agent's write. For a dApp's request, ask the user to restart mn serve with --approve-all (or --approve-fees for a wallet that only pays an agent's Dust fee), or to run it at a terminal. |
+| `APPROVAL_REFUSED` | 1 | The owner refused the tool call at mn serve's terminal: nothing ran. | Don't retry it unchanged: ask the user what they want instead. |
+| `SIGNER_NOT_RUNNING` | 1 | No mn serve that runs tools answers on the signer's port (MN_SIGNER, default 9932): mn's tools run there, where the owner unlocked mn and approves each write. | Ask the user to start `mn serve` at a terminal (with --port when MN_SIGNER names another port), then call again. |
 <!-- codes: end -->
 
 ## Mounting its commands

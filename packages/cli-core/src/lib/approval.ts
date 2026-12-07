@@ -35,6 +35,12 @@ export interface ApprovalRequest {
    * approved as a read.
    */
   revealsSecret?: boolean;
+  /**
+   * An agent's tool call (mn serve's mn_runTool): only a person at the
+   * terminal approves it, never --approve-all, --approve-fees or the rule for
+   * reads.
+   */
+  agentTool?: boolean;
 }
 
 /** Approved; rejected by whoever answered; or nobody could be asked (no terminal, no prompter), which is no one's rejection. */
@@ -125,9 +131,9 @@ export function renderApprovalBox(request: ApprovalRequest): string {
   const lines: string[] = [];
 
   // Title
-  const title = request.dappName
-    ? `Request from "${request.dappName}"`
-    : 'DApp Request';
+  const title = request.agentTool
+    ? 'Request from an agent (MCP tool)'
+    : request.dappName ? `Request from "${request.dappName}"` : 'DApp Request';
   lines.push(bold(title));
   lines.push('');
 
@@ -153,6 +159,9 @@ export function renderApprovalBox(request: ApprovalRequest): string {
 
 /** What a server without a terminal can do about a request it can't prompt for. */
 function nonInteractiveHint(request: ApprovalRequest, options: Pick<ApprovalOptions, 'approveFees'>): string {
+  if (request.agentTool) {
+    return `${request.method} is an agent's tool call: only a person at mn serve's terminal approves it. Run mn serve at a terminal`;
+  }
   if (request.revealsSecret) {
     return `${request.method}'s endpoints carry your Blockfrost project id: approve it at a terminal, or use --approve-all to give it to every dApp`;
   }
@@ -163,6 +172,15 @@ function nonInteractiveHint(request: ApprovalRequest, options: Pick<ApprovalOpti
   return `${what}: use --approve-all for non-interactive environments, or --approve-fees for a fee wallet that only pays an agent's Dust fee`;
 }
 
+/** How the request is approved without asking ("Auto-approved (fee-only)"), or undefined when it must be asked. An agent's tool call always is. */
+function autoApproval(request: ApprovalRequest, options: ApprovalOptions): string | undefined {
+  if (request.agentTool) return undefined;
+  if (options.approveAll) return 'Auto-approved';
+  if (options.approveFees && request.feeOnly) return 'Auto-approved (fee-only)';
+  if (options.autoApproveReads && isReadOnlyMethod(request.method) && request.revealsSecret !== true) return 'Auto-approved (read-only)';
+  return undefined;
+}
+
 /**
  * Prompt the user to approve or reject a DApp Connector operation.
  * Returns 'approve', 'reject', or 'unavailable' when nobody can be asked.
@@ -170,6 +188,7 @@ function nonInteractiveHint(request: ApprovalRequest, options: Pick<ApprovalOpti
  * If options.approveAll is true, auto-approves without prompting.
  * If options.approveFees is true, auto-approves a fee-only request.
  * If options.autoApproveReads is true and the method is read-only (and reveals no secret), auto-approves.
+ * An agent's tool call (`agentTool`) is never approved without asking.
  *
  * Unavailable if stdin is not a TTY (non-interactive environment) or the host gave no prompter.
  * Only one prompt can be active at a time: the prompter refuses a second
@@ -180,19 +199,9 @@ export async function promptApproval(
   options: ApprovalOptions,
 ): Promise<ApprovalResult> {
   const { notice } = options;
-  // Auto-approve checks
-  if (options.approveAll) {
-    notice(dim(`  Auto-approved: ${request.method}`));
-    return 'approve';
-  }
-
-  if (options.approveFees && request.feeOnly) {
-    notice(dim(`  Auto-approved (fee-only): ${request.method}`));
-    return 'approve';
-  }
-
-  if (options.autoApproveReads && isReadOnlyMethod(request.method) && request.revealsSecret !== true) {
-    notice(dim(`  Auto-approved (read-only): ${request.method}`));
+  const auto = autoApproval(request, options);
+  if (auto !== undefined) {
+    notice(dim(`  ${auto}: ${request.method}`));
     return 'approve';
   }
 

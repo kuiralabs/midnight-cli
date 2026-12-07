@@ -1,7 +1,8 @@
 // mn's one passphrase: where it comes from, and the keystore's check that
-// holds it to being one. It comes from MN_PASSPHRASE (scripts, the MCP
-// server, CI; kept off the process list), else it is typed through the
-// prompter its host gives (at a terminal, nothing echoed), else the command is refused before it changes anything.
+// holds it to being one. It comes from MN_PASSPHRASE (scripts, CI; kept off
+// the process list), MN_PASSPHRASE_FILE or MN_PASSPHRASE_COMMAND, else it is
+// typed through the prompter its host gives (at a terminal, nothing echoed),
+// else the command is refused before it changes anything.
 // The check is a known value sealed under the passphrase in ~/.midnight: once
 // it is there, every other passphrase is refused, so no secret is ever sealed
 // under a second one.

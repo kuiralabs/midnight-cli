@@ -30,7 +30,8 @@ describe('MCP tool coverage', () => {
     for (const spec of commandsWithJson) expect(hasTool(spec.name), `${spec.name} should have an MCP tool`).toBe(true);
   });
 
-  it('lists the confirm tool', () => {
-    expect(TOOL_NAMES).toContain('midnight_confirm_operation');
+  // Approval is the signer's (mn serve's terminal), never a tool the agent calls.
+  it('lists no confirm tool', () => {
+    expect(TOOL_NAMES).not.toContain('midnight_confirm_operation');
   });
 });

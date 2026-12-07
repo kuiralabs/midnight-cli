@@ -70,10 +70,10 @@ the maker (a fee in Dust).
     },
   ],
   toolsTable: [
-    { tool: 'midnight_swap_make', group: 'swaps', order: 10, description: ['Make a swap offer file', '(two-step pending token)'] },
+    { tool: 'midnight_swap_make', group: 'swaps', order: 10, description: ['Make a swap offer file', '(approved at mn serve\'s terminal)'] },
     { tool: 'midnight_swap_inspect', group: 'swaps', order: 20, description: ['What an offer file offers, and whether it is live'] },
-    { tool: 'midnight_swap_take', group: 'swaps', order: 30, description: ['Take an offer at the agreed terms', '(two-step pending token)'] },
-    { tool: 'midnight_swap_cancel', group: 'swaps', order: 35, description: ['Cancel an open offer, spending its coins back', '(two-step pending token)'] },
+    { tool: 'midnight_swap_take', group: 'swaps', order: 30, description: ['Take an offer at the agreed terms', '(approved at mn serve\'s terminal)'] },
+    { tool: 'midnight_swap_cancel', group: 'swaps', order: 35, description: ['Cancel an open offer, spending its coins back', '(approved at mn serve\'s terminal)'] },
     { tool: 'midnight_swap_list', group: 'swaps', order: 40, description: ["The wallet's open offers, and which were taken"] },
   ],
 };

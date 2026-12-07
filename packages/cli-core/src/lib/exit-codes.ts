@@ -98,6 +98,10 @@ export const ERROR_CODES = {
   SERVE_PORT_IN_USE: 'SERVE_PORT_IN_USE',
   /** A request to mn serve needed approval and nobody could be asked. Recovery: restart mn serve with --approve-all (or --approve-fees), or run it at a terminal. */
   APPROVAL_UNAVAILABLE: 'APPROVAL_UNAVAILABLE',
+  /** The owner refused an agent's tool call at mn serve's terminal. Recovery: don't retry it unchanged; ask the user. */
+  APPROVAL_REFUSED: 'APPROVAL_REFUSED',
+  /** No mn serve runs tools on the MCP server's signer port. Recovery: start `mn serve` at a terminal. */
+  SIGNER_NOT_RUNNING: 'SIGNER_NOT_RUNNING',
   /** A command ended with a non-zero exit code without throwing (a test run whose tests failed), run where no process exit code can be set (MCP). */
   COMMAND_FAILED: 'COMMAND_FAILED',
   /** A Compact `assert` failed while the contract ran on this machine, before anything was proven or sent. Recovery: change the call's arguments, or wait until the contract's state allows it. */

@@ -99,7 +99,7 @@ export const grantDefinition: CommandDefinition = {
         '--yes                         issue: issue the grant (without it the grant is only shown)',
       ],
       // midnight_grant_issue sets it once the user has confirmed; midnight_grant_request must never issue.
-      agent: { notForAgents: 'a person\'s go-ahead: an agent\'s is midnight_confirm_operation' },
+      agent: { notForAgents: 'a person\'s go-ahead: for an agent\'s call, the owner\'s approval at mn serve\'s terminal' },
     },
     {
       name: 'node',
@@ -226,7 +226,7 @@ export const grantDefinition: CommandDefinition = {
       },
       {
         name: 'midnight_grant_deploy',
-        description: 'Deploy the wallet\'s account and activate its owner key (returns pending token). Takes about 47 DUST from the wallet (16 at once for the largest of five transactions) and a few minutes. Its owner key is made on this machine and kept encrypted under mn\'s passphrase (MN_PASSPHRASE).',
+        description: 'Deploy the wallet\'s account and activate its owner key (asks the owner at mn serve\'s terminal). Takes about 47 DUST from the wallet (16 at once for the largest of five transactions) and a few minutes. Its owner key is made on this machine and kept encrypted under mn\'s passphrase.',
         annotations: { destructiveHint: true, openWorldHint: true },
         params: [{ flag: 'wallet' }, { flag: 'network' }],
         argv: { subcommand: 'deploy', flags: 'rest' },
@@ -243,7 +243,7 @@ export const grantDefinition: CommandDefinition = {
       },
       {
         name: 'midnight_grant_deposit',
-        description: 'Move shielded NIGHT, or another shielded token with token, from the wallet into its account, where a grant lets an agent spend it (returns pending token). The wallet needs that much of it shielded, plus Dust for the fee. mn has no command to take it back out.',
+        description: 'Move shielded NIGHT, or another shielded token with token, from the wallet into its account, where a grant lets an agent spend it (asks the owner at mn serve\'s terminal). The wallet needs that much of it shielded, plus Dust for the fee. mn has no command to take it back out.',
         annotations: { destructiveHint: true, openWorldHint: true },
         params: [
           { name: 'amount', schema: { type: 'string', description: 'NIGHT to deposit, e.g. "2" (up to 6 decimals); with token, a whole number of its smallest unit' } },
@@ -266,7 +266,7 @@ export const grantDefinition: CommandDefinition = {
       },
       {
         name: 'midnight_grant_issue',
-        description: 'Issue a grant from an agent\'s request link (returns pending token, whose description gives the grant\'s terms as the account package read them). Lets that agent spend from the account within the limits.',
+        description: 'Issue a grant from an agent\'s request link (asks the owner at mn serve\'s terminal, with the grant\'s terms as the account package read them). Lets that agent spend from the account within the limits.',
         annotations: { destructiveHint: true, openWorldHint: true },
         params: [
           { name: 'link', schema: { type: 'string', description: 'The grant request link' } },
@@ -280,8 +280,8 @@ export const grantDefinition: CommandDefinition = {
         required: ['link'],
         argv: { subcommand: 'issue', positionals: ['link'], flags: 'rest', fixedFlags: { yes: true } },
         confirmation: {
-          // The link is read by the account package before a token is issued: a link
-          // that isn't one is refused here, and the user confirms the grant's terms
+          // The link is read by the account package before the owner is asked: a link
+          // that isn't one is refused here, and the owner approves the grant's terms
           // as the build reports them, not a link they can't read.
           async check(params, call) {
             await checkGrant(params, call);
@@ -297,7 +297,7 @@ export const grantDefinition: CommandDefinition = {
       },
       {
         name: 'midnight_grant_revoke',
-        description: 'Revoke one grant, by its id or slot (returns pending token).',
+        description: 'Revoke one grant, by its id or slot (asks the owner at mn serve\'s terminal).',
         annotations: { destructiveHint: true, openWorldHint: true },
         params: [
           { name: 'grant', schema: { type: 'string', description: 'Grant id (64 hex) or slot number' } },
@@ -319,7 +319,7 @@ export const grantDefinition: CommandDefinition = {
       },
       {
         name: 'midnight_grant_revoke_all',
-        description: 'Revoke every grant on the wallet\'s account (returns pending token).',
+        description: 'Revoke every grant on the wallet\'s account (asks the owner at mn serve\'s terminal).',
         annotations: { destructiveHint: true, openWorldHint: true },
         params: [{ flag: 'wallet' }, { flag: 'network' }],
         argv: { subcommand: 'revoke-all', flags: 'rest' },

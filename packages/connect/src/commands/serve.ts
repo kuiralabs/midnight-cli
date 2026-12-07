@@ -7,6 +7,7 @@ import { header, divider, formatAddress, bold, dim, teal, green, red, yellow, ty
 import { resolveWalletPath, unlockWallet } from '@kuiralabs/midnight-wallet';
 import { assertEndpointsReachable, endpointsOf } from '@kuiralabs/midnight-chain';
 import { createRpcServer, ORIGIN_RISK, type RpcServer } from '../lib/ws-rpc.ts';
+import { RUN_TOOL_METHOD, terminalToolApprover, toolRpcHandlers } from '../lib/tool-rpc.ts';
 import { approveAllBrowserWarning, serveHeaderLines } from '../lib/serve-header.ts';
 import { parseAllowedOrigins } from '../lib/allowed-origins.ts';
 import { isPortInUse } from '../lib/serve-manager.ts';
@@ -76,6 +77,9 @@ export default async function serveCommand(args: ParsedArgs, ctx: CallContext): 
   if (browserWarning !== undefined) ctx.output.stderr('\n  ' + yellow(browserWarning) + '\n');
   if (noAutoApproveReadsGiven) {
     ctx.output.stderr(dim('  --no-auto-approve-reads has no effect: read methods never prompt, and balancing prompts unless --approve-all or --approve-fees') + '\n');
+  }
+  if (ctx.tools !== undefined) {
+    ctx.output.stderr(dim('  Agents\' tools (MCP) run here: each write is asked at this terminal, whatever the flags above') + '\n');
   }
   ctx.output.stderr('\n');
 
@@ -171,10 +175,13 @@ export default async function serveCommand(args: ParsedArgs, ctx: CallContext): 
 
     // ── Start WebSocket server ──
 
+    // The signer: an MCP server's tool calls run here, approved at this terminal.
+    const tools = ctx.tools === undefined ? {} : toolRpcHandlers(ctx.tools, terminalToolApprover(ctx.host));
     server = createRpcServer({
       host: ctx.host,
       port,
-      handlers: connector.handlers,
+      handlers: { ...connector.handlers, ...tools },
+      beforeConnect: Object.keys(tools),
       allowedOrigins,
       onOriginRefused: (origin) => {
         ctx.output.stderr(dim(`  [${timestamp()}] `) + red('refused') + dim(` a connection from ${origin}: not an allowed origin. ${ORIGIN_RISK}`) + '\n');
@@ -188,7 +195,8 @@ export default async function serveCommand(args: ParsedArgs, ctx: CallContext): 
         connector?.revertPendingTxs(conn.id).catch(() => { /* best-effort */ });
       },
       onRequest: (conn, req) => {
-        ctx.output.stderr(dim(`  [${timestamp()}] ${conn.id} #${conn.requestCount} → ${req.method}`) + '\n');
+        const tool = req.method === RUN_TOOL_METHOD && typeof req.params?.name === 'string' ? ` ${req.params.name}` : '';
+        ctx.output.stderr(dim(`  [${timestamp()}] ${conn.id} #${conn.requestCount} → ${req.method}${tool}`) + '\n');
       },
       onResponse: (conn, req, durationMs, result, error, metadata) => {
         // Clean up any lingering spinner from an error path

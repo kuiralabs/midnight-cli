@@ -137,6 +137,8 @@ export interface RpcConnection {
   networkId?: string;
   /** Number of requests received on this connection */
   requestCount: number;
+  /** The browser origin of the page that opened it; undefined for a process on this machine. */
+  origin?: string;
   /** Send a JSON-RPC notification to this client (no-op if socket is closed) */
   notify(method: string, params?: Record<string, unknown>): void;
 }
@@ -157,6 +159,12 @@ export interface RpcServerOptions {
    * default.
    */
   allowedOrigins?: readonly string[];
+  /**
+   * Methods a connection may call before the `connect` handshake, besides
+   * connect itself (mn serve's mn_runTool, which is not the DApp connector
+   * API's). Each handler still decides who may call it.
+   */
+  beforeConnect?: readonly string[];
   /** Called with the origin of each browser connection refused because its origin isn't allowed. */
   onOriginRefused?: (origin: string) => void;
   /** Called when a new WebSocket connection is established */
@@ -230,6 +238,7 @@ const CONNECTIONS = defineHostSlot('ws-rpc.connections', () => ({ count: 0 }));
 export function createRpcServer(options: RpcServerOptions): RpcServer {
   const { host, port, handlers, onConnect, onDisconnect, onRequest, onResponse, onOriginRefused } = options;
   const allowedOrigins = new Set(options.allowedOrigins ?? []);
+  const beforeConnect = new Set(options.beforeConnect ?? []);
   const connections = new Map<string, RpcConnection>();
 
   // Bind to loopback only — prevents remote machines on the network from
@@ -260,14 +269,18 @@ export function createRpcServer(options: RpcServerOptions): RpcServer {
     host.notice(`WebSocket server error: ${err.message}`);
   });
 
-  wss.on('connection', (ws: WebSocket) => {
+  wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
     const id = `conn_${++host.slot(CONNECTIONS).count}`;
+    const origin = req.headers.origin;
+    // What a handler still running for this connection stops on once it closes.
+    const closed = new AbortController();
     const connection: RpcConnection = {
       ws,
       id,
       connectedAt: new Date(),
       authenticated: false,
       requestCount: 0,
+      ...(origin === undefined ? {} : { origin }),
       notify(method: string, params?: Record<string, unknown>): void {
         if (ws.readyState !== ws.OPEN) return;
         const notification: JsonRpcNotification = { jsonrpc: '2.0', method, ...(params && { params }) };
@@ -287,6 +300,7 @@ export function createRpcServer(options: RpcServerOptions): RpcServer {
       if (disconnected) return;
       disconnected = true;
       connections.delete(id);
+      closed.abort(new Error(`Connection ${id} closed`));
       onDisconnect?.(connection);
     };
 
@@ -303,15 +317,17 @@ export function createRpcServer(options: RpcServerOptions): RpcServer {
         connection.requestCount++;
         onRequest?.(connection, request);
 
+        const open = beforeConnect.has(request.method);
         if (request.method === 'connect') {
           handshake = new Promise<void>((resolve) => { endHandshake = resolve; });
-        } else if (!connection.authenticated && handshake !== undefined) {
+        } else if (!open && !connection.authenticated && handshake !== undefined) {
           await handshake;
         }
 
         // The DApp connector API offers only connect before a connection is
-        // made: every other method is the connected API's.
-        if (request.method !== 'connect' && !connection.authenticated) {
+        // made: every other method is the connected API's, but those the
+        // server opened before it.
+        if (request.method !== 'connect' && !open && !connection.authenticated) {
           throw createApiError('Disconnected', `Not connected: call connect with the wallet's network id before ${request.method}`);
         }
 
@@ -335,6 +351,8 @@ export function createRpcServer(options: RpcServerOptions): RpcServer {
           connectionId: id,
           requestId: request.id,
           metadata: {},
+          ...(origin === undefined ? {} : { origin }),
+          signal: closed.signal,
         };
         const result = await handler(request.params ?? {}, context);
         const durationMs = Date.now() - startTime;

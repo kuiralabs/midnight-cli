@@ -138,7 +138,7 @@ export const transferDefinition: CommandDefinition = {
     tools: [
       {
         name: 'midnight_transfer',
-        description: 'Send NIGHT, or with shielded and token any shielded token (returns pending token; see skill).',
+        description: 'Send NIGHT, or with shielded and token any shielded token (asks the owner at mn serve\'s terminal; see skill).',
         annotations: { destructiveHint: true, openWorldHint: true },
         params: [
           { name: 'to', schema: { type: 'string', description: 'bech32m' } },

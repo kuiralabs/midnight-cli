@@ -18,6 +18,7 @@ import type { Payer } from './payer.ts';
 import type { Settings } from './settings.ts';
 import type { HostPaths } from './state-root.ts';
 import type { Host } from './host.ts';
+import type { ToolRunner } from './tool-runner.ts';
 import { verboseLine } from './verbose.ts';
 import { createSdkWarningRouter, type CallSdkWarnings } from './sdk-warnings.ts';
 import { createProgress, type Progress, type ProgressReport } from '../ui/spinner.ts';
@@ -72,6 +73,8 @@ export interface CallContext<Protector = unknown> {
   readonly payer?: Payer;
   /** What `wallet protect` seals besides the wallets, when its caller gives them. */
   readonly protectors?: readonly Protector[];
+  /** What runs the registry's MCP tools in this process (serve's mn_runTool), when its caller gives it. */
+  readonly tools?: ToolRunner;
   /**
    * A notice for the person about this call (a fallback taken, something
    * moved, a note on what was asked): a line on stderr; with --json, one of
@@ -135,6 +138,7 @@ export interface CallParts<Protector = unknown> {
   readonly sdkWarnings?: CallSdkWarnings;
   readonly payer?: Payer;
   readonly protectors?: readonly Protector[];
+  readonly tools?: ToolRunner;
 }
 
 /** A notice as a JSON warning: its words, without colour or the indent it is shown with. */
@@ -172,6 +176,7 @@ export function createCallContext<Protector = unknown>(parts: CallParts<Protecto
     host: parts.host,
     ...(parts.payer === undefined ? {} : { payer: parts.payer }),
     ...(parts.protectors === undefined ? {} : { protectors: parts.protectors }),
+    ...(parts.tools === undefined ? {} : { tools: parts.tools }),
     warn(message) {
       if (jsonMode) keep(message);
       else parts.output.stderr(message.endsWith('\n') ? message : `${message}\n`);

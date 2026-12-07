@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { createCommandRegistry, type CommandDefinition, type ToolDefinition, type CallContext, MINIMAL_FLAG, type ParsedArgs } from '@kuiralabs/midnight-cli-core';
 import { installedCommands } from '../lib/installed-commands.ts';
-import { CONFIRM_TOOL, confirmationFor, findTool, listedTools, pinConfirmedTarget, runTool } from '../lib/mcp/registry-tools.ts';
+import { confirmationFor, findTool, listedTools, pinConfirmedTarget, runTool } from '../lib/mcp/registry-tools.ts';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -52,14 +52,12 @@ const registry = createCommandRegistry([command([
 ])], []);
 
 describe('the MCP server\'s tools from a registry', () => {
-  it('lists them in the registry\'s order, with their generated schemas, then the confirm tool', () => {
+  it('lists them in the registry\'s order, with their generated schemas', () => {
     expect(listedTools(registry)).toStrictEqual([
       { name: 'thing_make', description: 'Make.', inputSchema: { type: 'object', properties: { label: { type: 'string' }, size: { type: 'string', description: 'How big' } } } },
       { name: 'thing_show', description: 'Show.', inputSchema: { type: 'object', properties: { size: { type: 'string', description: 'How big' } } }, annotations: { readOnlyHint: true } },
       { name: 'thing_plain', description: 'Plain.', inputSchema: { type: 'object', properties: {} } },
-      CONFIRM_TOOL,
     ]);
-    expect(findTool(registry, CONFIRM_TOOL.name)).toBeUndefined();
   });
 
   it('runs a tool\'s command with the argv its parameters map to, in agent mode, and returns its result', async () => {
@@ -127,10 +125,8 @@ describe("the installed tools' descriptions", () => {
     expect(description('midnight_config_get')).toBe(`${own('midnight_config_get')} Errors: the network codes (see the skill).`);
     expect(description('midnight_transfer')).toBe(`${own('midnight_transfer')} Errors: CHAIN_CLOCK_BEHIND; and the network, wallet, engine, sync, paying, offers and chain codes (see the skill).`);
     // Every installed tool says what it can fail with in at most 20 words.
-    for (const tool of listedTools(installedCommands).slice(0, -1)) {
+    for (const tool of listedTools(installedCommands)) {
       expect(tool.description.split(' Errors: ')[1]!.split(/\s+/).length + 1, tool.name).toBeLessThanOrEqual(20);
     }
-    // The server's own confirm tool runs no command: its description stays as it is.
-    expect(listedTools(installedCommands).at(-1)).toStrictEqual(CONFIRM_TOOL);
   });
 });

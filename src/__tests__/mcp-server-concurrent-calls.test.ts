@@ -1,12 +1,13 @@
 // Two calls at once in one real MCP server, one of
 // them cancelled. Run through this checkout's MCP server as a process of its
-// own, over stdio, with a temporary home. Each call reads an address's balance
+// own, over stdio, with a temporary home; the calls run in the signer
+// (helpers/signer.ts), each over its own connection. Each call reads an address's balance
 // from its own stand-in indexer (a WebSocket run by this test, answering
 // slowly, with different balances); the node and proof server point at an
 // endpoint that refuses every connection, so nothing reaches a chain.
 //
 // Asserted: call A, cancelled through the client's signal, stops in the
-// server (its indexer sees the connection closed before it finished) and no
+// signer (its indexer sees the connection closed before it finished) and no
 // answer for it crosses the channel (MCP: a cancelled request gets none, so
 // its client answers it CANCELLED-by-abort); call B completes with its own
 // balance and address, and its progress holds only its own messages; the
@@ -25,6 +26,7 @@ import { rcKeys } from '../../test-support/rc-engine.ts';
 import { toNight } from '@kuiralabs/midnight-cli-core/ui';
 import { startRefusingEndpoint, startStandInIndexer, type StandInIndexer } from '../../test-support/stand-in-indexer.ts';
 import { expectDeclaredToolResult } from './helpers/expect-declared.ts';
+import { startSigner, type TestSigner } from './helpers/signer.ts';
 
 const REPO = fileURLToPath(new URL('../..', import.meta.url));
 const TSX = path.join(REPO, 'node_modules', '.bin', 'tsx');
@@ -44,6 +46,7 @@ let client: Client;
 let indexerA: StandInIndexer;
 let indexerB: StandInIndexer;
 let refusing: { port: number; close(): Promise<void> };
+let signer: TestSigner;
 /** Every JSON-RPC message the server sent, and every one the client sent, in order. */
 const fromServer: JSONRPCMessage[] = [];
 const fromClient: JSONRPCMessage[] = [];
@@ -54,8 +57,10 @@ beforeAll(async () => {
   indexerA = await startStandInIndexer(VALUES_A, STEP_MS);
   indexerB = await startStandInIndexer(VALUES_B, STEP_MS);
   refusing = await startRefusingEndpoint();
+  signer = await startSigner({ home });
 
-  const env = { ...process.env, HOME: home, NO_COLOR: '1', MN_PASSPHRASE: 'correct horse battery staple' } as Record<string, string>;
+  const env = { ...process.env, HOME: home, NO_COLOR: '1', MN_SIGNER: String(signer.port) } as Record<string, string>;
+  delete env.MN_PASSPHRASE;
   const transport = new StdioClientTransport({ command: TSX, args: [path.join(REPO, 'src', 'mcp-server.ts')], env, stderr: 'ignore' });
   client = new Client({ name: 'mn-test', version: '0' });
   client.onerror = (error) => { channelErrors.push(error); };
@@ -72,6 +77,7 @@ afterAll(async () => {
   await indexerA?.close();
   await indexerB?.close();
   await refusing?.close();
+  await signer?.close();
   fs.rmSync(home, { recursive: true, force: true });
 });
 

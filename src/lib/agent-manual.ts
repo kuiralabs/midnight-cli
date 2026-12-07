@@ -6,7 +6,7 @@
 
 import { PKG_VERSION } from './pkg.ts';
 import { codeSetLines } from './code-tables.ts';
-import { GuidanceError, PROOF_SERVER_DOCKER_RUN, assembleGuidance, sectionsWithAdded, type GuidancePiece, type ToolsTableRow, commandHelpSpecs, type CommandRegistry, type RegisteredTool } from '@kuiralabs/midnight-cli-core';
+import { DEFAULT_SERVE_PORT, GuidanceError, PROOF_SERVER_DOCKER_RUN, assembleGuidance, sectionsWithAdded, type GuidancePiece, type ToolsTableRow, commandHelpSpecs, type CommandRegistry, type RegisteredTool } from '@kuiralabs/midnight-cli-core';
 
 /** The manual's sections, in order. */
 export const AGENT_MANUAL_SECTIONS = [
@@ -22,7 +22,7 @@ export const AGENT_MANUAL_SECTIONS = [
   'mcp-server',
   'mcp-tools',
   'tool-annotations',
-  'two-step-confirmation',
+  'owner-approval',
   'mcp-resources',
   'typical-workflows',
   'example-commands',
@@ -36,7 +36,6 @@ export const TOOL_GROUPS: readonly { readonly id: string; readonly title: string
   { id: 'wallet-management', title: 'Wallet Management', width: 53 },
   { id: 'balance-info', title: 'Balance & Info', width: 53 },
   { id: 'transactions', title: 'Transactions', width: 53 },
-  { id: 'consent', title: 'Consent', width: 53 },
   { id: 'configuration', title: 'Configuration', width: 53 },
   { id: 'local-network', title: 'Local Network', width: 53 },
   { id: 'contracts', title: 'Contracts (Compact smart contracts)', width: 52 },
@@ -47,15 +46,6 @@ export const TOOL_GROUPS: readonly { readonly id: string; readonly title: string
 
 /** Where a tool no package gives a row for is listed, with its own description. */
 const OTHER_GROUP = { id: 'other', title: 'Other', width: 53 };
-
-/** The MCP server's own tool, which no command defines. */
-const CONFIRM_ROW: ToolsTableRow = {
-  tool: 'midnight_confirm_operation',
-  group: 'consent',
-  order: 10,
-  description: ['Redeem a pending token returned by a destructive', 'tool (step 2 of the confirmation flow)'],
-  params: ['token'],
-};
 
 const NAME_WIDTH = 29;
 
@@ -171,13 +161,13 @@ function rowLines(row: ToolsTableRow, width: number, tool: RegisteredTool | unde
 }
 
 /**
- * The AVAILABLE MCP TOOLS section: every tool the registry has and the
- * server's confirm tool, by topic group, each group's rows in their order.
+ * The AVAILABLE MCP TOOLS section: every tool the registry has, by topic
+ * group, each group's rows in their order.
  */
 function mcpTools(registry: CommandRegistry): GuidancePiece {
   const given = new Map(registry.packages.flatMap((pkg) => pkg.guidance.toolsTable ?? []).map((row) => [row.tool, row]));
-  const rows: ToolsTableRow[] = [CONFIRM_ROW, ...registry.tools.map((tool, i) =>
-    given.get(tool.name) ?? { tool: tool.name, group: OTHER_GROUP.id, order: i, description: [tool.description] })];
+  const rows: ToolsTableRow[] = registry.tools.map((tool, i) =>
+    given.get(tool.name) ?? { tool: tool.name, group: OTHER_GROUP.id, order: i, description: [tool.description] });
   const groups = [...TOOL_GROUPS, OTHER_GROUP];
   for (const row of rows) {
     if (!groups.some((group) => group.id === row.group)) throw new GuidanceError(`${row.tool}'s row names tools table group "${row.group}", which the manual lacks`);
@@ -229,6 +219,15 @@ The CLI includes an MCP (Model Context Protocol) server for native
 AI agent integration. Agents call typed tools directly via JSON-RPC
 over stdio — no shell spawning or output parsing.
 
+The MCP server holds no secret and approves nothing: every tool runs in
+mn serve, the signer, which the user starts at a terminal and unlocks
+there. The MCP config needs no passphrase. Start the signer first:
+
+  mn serve                      (port ${DEFAULT_SERVE_PORT}; another: --port <n>, and
+                                 MN_SIGNER=<n> in the MCP server's env)
+
+With no signer running, every tool call fails with SIGNER_NOT_RUNNING.
+
 Setup:
 
   Claude Code (.mcp.json):
@@ -268,30 +267,30 @@ without hardcoding per-tool rules:
     },
     {
       text: 'agent-manual',
-      section: 'two-step-confirmation',
+      section: 'owner-approval',
       order: 0,
-      body: `TWO-STEP CONFIRMATION FLOW
-──────────────────────────
+      body: `APPROVAL AT THE SIGNER
+──────────────────────
 
-midnight_transfer does NOT execute on the first call. It returns a pending
-token that the agent must show to the user for consent, then redeem via
-midnight_confirm_operation to actually execute.
+midnight_transfer runs only once the owner approves it at mn serve's
+terminal. mn serve shows them what it will do (the wallet and network it
+acts as, the amount and recipients, any endpoint other than the
+network's own); the call waits meanwhile, then returns the result.
 
-  Call 1:  midnight_transfer({ to, amount, wallet, network })
-           or, several recipients in one transaction:
-           midnight_transfer({ recipients: [{ to, amount }, ...], wallet, network })
-           → { pending: true, token, description, expiresAt, nextStep }
-  Show:    the description to the user verbatim.
-  Call 2:  midnight_confirm_operation({ token })
-           → actual transfer result (txHash, etc)
+  midnight_transfer({ to, amount, wallet, network })
+  or, several recipients in one transaction:
+  midnight_transfer({ recipients: [{ to, amount }, ...], wallet, network })
+  → the transfer result (txHash, etc) once approved
+  → APPROVAL_REFUSED when the owner refuses it
+  → APPROVAL_UNAVAILABLE when mn serve has no terminal to ask at
 
-Tokens are single-use and expire after 5 minutes.
+The agent cannot approve a call, and nothing said in the chat does.
 
 `,
     },
     {
       text: 'agent-manual',
-      section: 'two-step-confirmation',
+      section: 'owner-approval',
       order: 20,
       body: `Every tool that moves funds, changes an account or deletes a seed works
 the same way (midnight_wallet_generate only with force: true):
@@ -351,10 +350,10 @@ function codeSets(registry: CommandRegistry): GuidancePiece {
   return { text: 'agent-manual', section: 'error-codes', order: 999, body: `\n  Sets of codes (a command's "sets", a tool's "Errors" name them):\n${codeSetLines(registry, 4).map((line) => `${line}\n`).join('')}` };
 }
 
-/** The tools behind the two-step confirmation, one per line, from the registry. */
+/** The tools the owner approves at the signer, one per line, from the registry. */
 function confirmedTools(registry: CommandRegistry): GuidancePiece {
   const names = registry.tools.filter((tool) => tool.confirmation !== undefined).map((tool) => `  ${tool.name}\n`);
-  return { text: 'agent-manual', section: 'two-step-confirmation', order: 30, body: `${names.join('')}\n` };
+  return { text: 'agent-manual', section: 'owner-approval', order: 30, body: `${names.join('')}\n` };
 }
 
 /** The `help --agent` manual for the installed packages. */

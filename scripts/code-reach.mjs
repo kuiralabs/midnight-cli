@@ -18,7 +18,7 @@
 //     `.for(`, `.any(`) reaches the host's engines and loads every shipped
 //     engine's index; one that uses a part of an engine (its keys, ledger,
 //     contracts, readers or wallet) reaches that part's modules (ENGINE_SITES);
-//   - the shell's payer and protectors, given to a command whose definition
+//   - the shell's payer, protectors and tool runner, given to a command whose definition
 //     asks for them (SHELL_PROVISIONS), except a provision that catches every
 //     failure under it (CATCHING_PROVISIONS).
 // And one import is not followed: a definition's dynamic ones (its load() and
@@ -77,6 +77,10 @@ export const DYNAMIC_CLASSES = {
   PrepStepFailedError: {
     codes: [],
     why: "it carries its failed step's own error's code, which the step's modules already count",
+  },
+  SignerCallError: {
+    codes: [],
+    why: "the MCP server's client of mn serve makes one with the code the signer answered a tool call with: the code of the tool's own command, which that command declares",
   },
 };
 
@@ -138,6 +142,7 @@ export const CUT_IMPORTS = ENGINE_SETS.flatMap((set) => [...new Set(Object.value
 export const SHELL_PROVISIONS = {
   payer: 'packages/connect/src/lib/serve-payer.ts',
   protectors: 'packages/grant/src/lib/grant/account-protector.ts',
+  tools: 'src/lib/mcp/tool-runner.ts',
 };
 
 /**
@@ -147,6 +152,7 @@ export const SHELL_PROVISIONS = {
  */
 export const CATCHING_PROVISIONS = {
   protectors: "protectAllAccounts catches each account's failure and reports it as one of protect's items: wallet protect never ends with a code thrown while sealing an account",
+  tools: "a tool call's failure is the answer to its mn_runTool request (ws-rpc answers every handler's error): serve never ends with a code a tool throws",
 };
 
 // The class EngineError takes its code as its first argument: `new EngineError('X', …)`, or a subclass's `super('X', …)`.

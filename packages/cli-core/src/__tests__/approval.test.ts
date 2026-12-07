@@ -316,6 +316,31 @@ describe('approval', () => {
       });
     });
 
+    describe('an agent\'s tool call (agentTool)', () => {
+      const toolRequest: ApprovalRequest = { method: 'midnight_transfer', network: 'preprod', details: [{ label: 'Request', value: 'Send 5 NIGHT from alice to bob on preprod' }], agentTool: true };
+
+      it('is never approved without asking: not by --approve-all, --approve-fees or the rule for reads', async () => {
+        expect(await promptApproval(toolRequest, { ...asker, approveAll: true, approveFees: true, autoApproveReads: true })).toBe('unavailable');
+        expect(await promptApproval({ ...toolRequest, method: 'getDustBalance', feeOnly: true }, { ...asker, approveAll: true, autoApproveReads: true })).toBe('unavailable');
+      });
+
+      it('without a terminal, says only a person at mn serve\'s terminal approves it, naming no flag', async () => {
+        expect(await promptApproval(toolRequest, { ...asker, approveAll: true })).toBe('unavailable');
+        const written = stripAnsi(stderrOutput.join(''));
+        expect(written).toContain("midnight_transfer is an agent's tool call: only a person at mn serve's terminal approves it");
+        expect(written).not.toContain('--approve');
+      });
+
+      it('is asked at the terminal under a title of its own, showing what it does', async () => {
+        const input = terminal();
+        const asking = promptApproval(toolRequest, { ...asker, approveAll: true });
+        input.write('r\n');
+        expect(await asking).toBe('reject');
+        expect(stripAnsi(shown)).toContain('Request from an agent (MCP tool)');
+        expect(stripAnsi(shown)).toContain('Send 5 NIGHT from alice to bob on preprod');
+      });
+    });
+
     it('rejects concurrent prompts when one is already active', async () => {
       const input = terminal();
       const first = promptApproval(baseRequest, asker);

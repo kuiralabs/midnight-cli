@@ -105,6 +105,8 @@ export interface ShellCall {
   readonly payer?: true;
   /** The handler gets the protectors other packages provide (wallet protect). */
   readonly protectors?: true;
+  /** The handler gets the shell's tool runner, which runs the registry's MCP tools in this process (serve). */
+  readonly tools?: true;
   /** Written to stderr before the handler runs. */
   readonly notice?: string;
   /** The shell refuses the command with this message instead of loading it. */
@@ -186,15 +188,15 @@ export interface ToolCheckCall {
   run(args: ParsedArgs): Promise<Record<string, unknown>>;
 }
 
-/** A tool behind the two-step confirmation. */
+/** A tool whose call the owner approves at the signer (mn serve's terminal) before it runs. */
 export interface ToolConfirmation {
   /** Whether this call needs confirming; absent: every call does. */
   readonly when?: (params: Readonly<Record<string, unknown>>) => boolean;
   /** The text the user confirms, from the tool's parameters; absent: the check works it out. */
   readonly describe?: (params: Readonly<Record<string, unknown>>) => string;
   /**
-   * Checks the call before a token is issued, throwing what the command would,
-   * so the user is never asked to confirm a request that can't run. When it
+   * Checks the call before the owner is asked, throwing what the command would,
+   * so the owner is never asked to approve a request that can't run. When it
    * returns text, that is what the request comes to as the check found it, and
    * the user confirms that instead. Its imports are dynamic: reading the
    * registry must load no SDK.

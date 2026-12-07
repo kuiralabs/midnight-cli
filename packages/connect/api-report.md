@@ -66,6 +66,7 @@ export interface RpcConnection {
     authenticated: boolean;
     networkId?: string;
     requestCount: number;
+    origin?: string;
     notify(method: string, params?: Record<string, unknown>): void;
 }
 export interface RpcServer {
@@ -79,6 +80,7 @@ export interface RpcServerOptions {
     port: number;
     handlers: Record<string, RpcHandler>;
     allowedOrigins?: readonly string[];
+    beforeConnect?: readonly string[];
     onOriginRefused?: (origin: string) => void;
     onConnect?: (connection: RpcConnection) => void;
     onDisconnect?: (connection: RpcConnection) => void;
@@ -87,6 +89,27 @@ export interface RpcServerOptions {
         message: string;
         code?: string;
     }, metadata?: Record<string, unknown>) => void;
+}
+export declare const RUN_TOOL_METHOD = "mn_runTool";
+export declare function terminalToolApprover(host: Pick<Host, 'prompter' | 'notice'>): ToolApprover;
+export declare const TOOL_PROGRESS_METHOD = "mn_progress";
+export interface ToolApprovalRequest extends ToolApproval {
+    readonly tool: string;
+}
+export type ToolApprover = (request: ToolApprovalRequest) => Promise<ApprovalResult>;
+export declare function toolRpcHandlers(runner: ToolRunner, approve: ToolApprover): Record<string, RpcHandler>;
+export declare function runToolOnSigner(port: number, name: string, params: Readonly<Record<string, unknown>>, options?: SignerCallOptions): Promise<Record<string, unknown>>;
+export declare class SignerCallError extends Error {
+    readonly code: string | undefined;
+    constructor(message: string, code: string | undefined);
+}
+export interface SignerCallOptions {
+    readonly signal?: AbortSignal;
+    readonly onProgress?: (message: string) => void;
+}
+export declare class SignerNotRunningError extends Error {
+    readonly code = "SIGNER_NOT_RUNNING";
+    constructor(port: number, reason: string);
 }
 ```
 
@@ -106,7 +129,21 @@ export declare const connectCodes: readonly [
         readonly exitCode: 1;
         readonly order: 316;
         readonly summary: "A request to mn serve needed approval and nobody could be asked: the serve has no terminal and was not started to approve it without asking.";
-        readonly recovery: "Ask the user to restart mn serve with --approve-all (or --approve-fees for a wallet that only pays an agent's Dust fee), or to run it at a terminal.";
+        readonly recovery: "For an MCP tool call, ask the user to run mn serve at a terminal: only a person there approves an agent's write. For a dApp's request, ask the user to restart mn serve with --approve-all (or --approve-fees for a wallet that only pays an agent's Dust fee), or to run it at a terminal.";
+    },
+    {
+        readonly code: "APPROVAL_REFUSED";
+        readonly exitCode: 1;
+        readonly order: 317;
+        readonly summary: "The owner refused the tool call at mn serve's terminal: nothing ran.";
+        readonly recovery: "Don't retry it unchanged: ask the user what they want instead.";
+    },
+    {
+        readonly code: "SIGNER_NOT_RUNNING";
+        readonly exitCode: 1;
+        readonly order: 318;
+        readonly summary: "No mn serve that runs tools answers on the signer's port (MN_SIGNER, default 9932): mn's tools run there, where the owner unlocked mn and approves each write.";
+        readonly recovery: "Ask the user to start `mn serve` at a terminal (with --port when MN_SIGNER names another port), then call again.";
     }
 ];
 export declare const connectGuidance: PackageGuidance;

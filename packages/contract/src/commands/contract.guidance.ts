@@ -157,9 +157,9 @@ Compile with Compact 0.36 (language 0.28): mn bundles compact-runtime
       section: 'intent-routing',
       order: 30,
       body: `| "Inspect this contract" / "what circuits does this dApp expose" | \`midnight_contract_inspect({ path })\` |
-| "Deploy this contract" / "deploy on undeployed" | \`midnight_contract_deploy({ path, wallet, network })\` — two-step pending token, whose description gives the expected cost |
-| "What would deploying this cost?" | \`midnight_contract_deploy({ path, wallet, network })\` — the pending token's description gives the cost; don't confirm it |
-| "Call circuit X" / "submit a score" | \`midnight_contract_call({ address, circuit, args })\` — two-step pending token; private arguments (a bid, a vote, a coin's nonce) go in a JSON file: \`args-file\` |
+| "Deploy this contract" / "deploy on undeployed" | \`midnight_contract_deploy({ path, wallet, network })\` — approved at mn serve's terminal, whose description gives the expected cost |
+| "What would deploying this cost?" | on the command line, \`mn contract deploy --dry-run\` prices it and stops; over MCP, the deploy's description at mn serve's terminal gives the cost, and the owner refuses it there |
+| "Call circuit X" / "submit a score" | \`midnight_contract_call({ address, circuit, args })\` — approved at mn serve's terminal; private arguments (a bid, a vote, a coin's nonce) go in a JSON file: \`args-file\` |
 | "What's the contract state?" / "read the ledger" | \`midnight_contract_state({ address, path })\` |
 `,
     },
@@ -170,7 +170,7 @@ Compile with Compact 0.36 (language 0.28): mn bundles compact-runtime
       body: `### User wants to deploy a contract
 Use \`midnight_contract_*\` MCP tools (or \`mn contract\` CLI). Flow: \`compact compile\` in the project → \`midnight_contract_inspect({ path })\` to verify artifacts → \`midnight_contract_deploy({ path, wallet, network })\` → returns address → \`midnight_contract_call({ address, circuit, args, ... })\` to exercise it. State reads via \`midnight_contract_state({ address, ... })\`.
 
-**Cost before confirming.** \`midnight_contract_deploy\` prices the deploy before it issues its token (the wallet syncs and the transaction is built; nothing is proven or sent), and the token's description gives the expected fee, the Dust the wallet commits to it (the fee with its margin, all of it burned), the Dust it holds, and whether that covers it or how long its NIGHT takes to. Show that to the user before they confirm. When the price can't be had (the chain out of reach, a wallet with no NIGHT), the description says why in its place. On the CLI, \`mn contract deploy --dry-run\` and \`mn contract call --dry-run\` price and stop.
+**Cost before approving.** \`midnight_contract_deploy\` prices the deploy before mn serve asks the owner (the wallet syncs and the transaction is built; nothing is proven or sent), and the description at its terminal gives the expected fee, the Dust the wallet commits to it (the fee with its margin, all of it burned), the Dust it holds, and whether that covers it or how long its NIGHT takes to. The owner reads it there before they approve. When the price can't be had (the chain out of reach, a wallet with no NIGHT), the description says why in its place. On the CLI, \`mn contract deploy --dry-run\` and \`mn contract call --dry-run\` price and stop.
 
 **Project layouts handled.** The scan looks for \`managed/<name>/compiler/contract-info.json\` under: project root, \`contract/\`, \`contract/src/\`, \`contracts/\`, \`contracts/src/\`, \`src/\`. If none match, pass \`managed: "<full path to managed/<name>/>"\` directly.
 
@@ -200,7 +200,7 @@ Plain strings, booleans, fractional numbers, and \`null\` pass through unchanged
     { tool: 'midnight_inspect_cost', group: 'balance-info', order: 50, description: ['Display block cost limits'] },
     { tool: 'midnight_contract_inspect', group: 'contracts', order: 10, description: ['Read circuits, witnesses, ledger shape from', 'compiled artifact (no chain access needed)'], params: ['path / managed / name'] },
     { tool: 'midnight_contract_state', group: 'contracts', order: 20, description: ["Query a deployed contract's ledger state"], params: ['address, path'] },
-    { tool: 'midnight_contract_deploy', group: 'contracts', order: 30, description: ['Deploy a compiled contract (two-step pending token,', 'whose description gives the expected cost)'], params: ['path / managed'] },
-    { tool: 'midnight_contract_call', group: 'contracts', order: 40, description: ['Call a circuit on a deployed contract', '(two-step pending token; args auto-coerce numbers', 'and "123n" strings to BigInt, [0–255] to Uint8Array;', 'private ones in args-file; {"@coin": ...} a fresh coin)'] },
+    { tool: 'midnight_contract_deploy', group: 'contracts', order: 30, description: ['Deploy a compiled contract (approved at mn serve\'s', 'terminal, whose description gives the expected cost)'], params: ['path / managed'] },
+    { tool: 'midnight_contract_call', group: 'contracts', order: 40, description: ['Call a circuit on a deployed contract', '(approved at mn serve\'s terminal; args auto-coerce numbers', 'and "123n" strings to BigInt, [0–255] to Uint8Array;', 'private ones in args-file; {"@coin": ...} a fresh coin)'] },
   ],
 };

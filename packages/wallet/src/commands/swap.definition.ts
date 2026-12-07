@@ -179,7 +179,7 @@ export const swapDefinition: CommandDefinition = {
     tools: [
       {
         name: 'midnight_swap_make',
-        description: 'Make a swap offer: the wallet gives one shielded token for another, and the offer file it writes is what to hand the taker (returns pending token). With `for` (a shielded address), only that wallet can take it. The taker pays the swap\'s fee; with no free coin worth exactly the amount given, the wallet first splits one, for a fee in Dust.',
+        description: 'Make a swap offer: the wallet gives one shielded token for another, and the offer file it writes is what to hand the taker (asks the owner at mn serve\'s terminal). With `for` (a shielded address), only that wallet can take it. The taker pays the swap\'s fee; with no free coin worth exactly the amount given, the wallet first splits one, for a fee in Dust.',
         annotations: { destructiveHint: true, openWorldHint: true },
         params: [
           { flag: 'give' },
@@ -203,7 +203,7 @@ export const swapDefinition: CommandDefinition = {
           async check(params, call) {
             const { prepareMake } = await import('../lib/swap/request.ts');
             prepareMake(call.argv(), call.host.paths().stateRoot, call.host, new Date());
-            // As the command refuses it, before a token is given: an offer file is never written over another.
+            // As the command refuses it, before the owner is asked: an offer file is never written over another.
             const target = offerFileTarget(params);
             if (typeof params.out === 'string' && existsSync(target)) throw new UsageError(`${target} already exists; an offer file is never written over another`);
           },
@@ -224,7 +224,7 @@ export const swapDefinition: CommandDefinition = {
       },
       {
         name: 'midnight_swap_take',
-        description: 'Take a swap offer at the agreed terms, as the maker states them (returns pending token). Refused before anything is spent when the terms differ, the offer expired, was taken, or was made for another wallet. The wallet pays the fee.',
+        description: 'Take a swap offer at the agreed terms, as the maker states them (asks the owner at mn serve\'s terminal). Refused before anything is spent when the terms differ, the offer expired, was taken, or was made for another wallet. The wallet pays the fee.',
         annotations: { destructiveHint: true, openWorldHint: true },
         params: [
           { name: 'file', schema: { type: 'string', description: 'The offer file' } },
@@ -250,7 +250,7 @@ export const swapDefinition: CommandDefinition = {
       },
       {
         name: 'midnight_swap_cancel',
-        description: 'Cancel an open swap offer of the wallet\'s by spending its coins back to it (returns pending token). Costs a fee in Dust; an offer taken already fails with OFFER_TAKEN, naming the taking transaction, and sends nothing.',
+        description: 'Cancel an open swap offer of the wallet\'s by spending its coins back to it (asks the owner at mn serve\'s terminal). Costs a fee in Dust; an offer taken already fails with OFFER_TAKEN, naming the taking transaction, and sends nothing.',
         annotations: { destructiveHint: true, openWorldHint: true },
         params: [
           { name: 'id', schema: { type: 'string', description: 'The offer\'s id, or 8 characters of it at least' } },

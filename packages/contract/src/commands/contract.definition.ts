@@ -92,7 +92,7 @@ export const contractDefinition: CommandDefinition = {
       help: [
         '--dry-run                     Price the deploy or call and stop (deploy, call): the wallet syncs and the contract script builds the transaction, and nothing is proven or sent',
       ],
-      agent: { notForAgents: 'the deploy tool\'s confirmation prices the deploy itself and shows the cost; confirming then deploys' },
+      agent: { notForAgents: 'the deploy is priced before mn serve asks its owner, who sees the cost at its terminal; approving then deploys' },
     },
     {
       name: 'managed',
@@ -282,7 +282,7 @@ export const contractDefinition: CommandDefinition = {
       },
       {
         name: 'midnight_contract_deploy',
-        description: 'Deploy a compiled Compact contract (returns pending token, whose description gives the deploy\'s expected fee, the Dust the wallet commits and whether its Dust covers it, priced after the wallet syncs; agent must show the description and redeem via midnight_confirm_operation).',
+        description: 'Deploy a compiled Compact contract (asks the owner at mn serve\'s terminal with a description giving the deploy\'s expected fee, the Dust the wallet commits and whether its Dust covers it, priced after the wallet syncs; runs only once approved there).',
         annotations: { destructiveHint: true, openWorldHint: true },
         params: [
           { flag: 'wallet' },
@@ -298,9 +298,9 @@ export const contractDefinition: CommandDefinition = {
         argv: { subcommand: 'deploy', flags: 'rest' },
         confirmation: {
           describe: describeDeploy,
-          // The deploy is priced before a token is issued (a dry run: the wallet
+          // The deploy is priced before the owner is asked (a dry run: the wallet
           // syncs and the transaction is built, nothing proven or sent), so the
-          // user confirms what it costs and whether the wallet's Dust covers it.
+          // owner approves what it costs and whether the wallet's Dust covers it.
           // A price that can't be had (the chain out of reach, a wallet with no
           // NIGHT) is said in its place: the deploy itself says why it fails.
           async check(params, call) {
@@ -330,7 +330,7 @@ export const contractDefinition: CommandDefinition = {
       },
       {
         name: 'midnight_contract_call',
-        description: 'Call a circuit on a deployed contract (returns pending token; agent must show the description and redeem via midnight_confirm_operation).',
+        description: 'Call a circuit on a deployed contract (asks the owner at mn serve\'s terminal; runs only once approved there).',
         annotations: { destructiveHint: true, openWorldHint: true },
         params: [
           { flag: 'address' },

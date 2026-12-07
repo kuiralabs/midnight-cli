@@ -77,7 +77,7 @@ const HOMES = [
   // The SDK engines: each is the only code that imports its SDK set.
   ['engine', /^engine\//],
 
-  ['core', /^lib\/(argv|errors|engine|exit-codes|json-output|constants|cli-config|network|network-id|resolve-network|payer|blockfrost|durable-file|keystore|verbose|error-trim|command-flags|secret-flags|run-command|phase-tracker|sdk-errors|amount|duration|sdk-warnings|notices|prompter|settings|state-root|command-definition|call-context|sleep|exec-program|agent-guidance|error-codes|wallet-cache|cache-indexer|reader-cache-files|connector-api|dust-wait|fee-limits|fee-margin|account-artifacts|contract-state-errors|process-lock|wallet-dust-lock|tx-serde|sign-data|approval|dust-balancing-plan|dust-registration-plan|shielded-policy|mainnet-refusal|wallet-session|sdk-layout|swap-offer|offer-envelope|open-offers|coin-picker|host|transport-failure|progress|network-target|wallet-name|owner-only|read-input|contract-keys|dust-cap|endpoint-unreachable|submit-wait|transaction-price|wait-lines)\.ts$/],
+  ['core', /^lib\/(argv|errors|engine|exit-codes|json-output|constants|cli-config|network|network-id|resolve-network|payer|blockfrost|durable-file|keystore|verbose|error-trim|command-flags|secret-flags|run-command|phase-tracker|sdk-errors|amount|duration|sdk-warnings|notices|prompter|settings|state-root|command-definition|call-context|sleep|exec-program|agent-guidance|error-codes|wallet-cache|cache-indexer|reader-cache-files|connector-api|dust-wait|fee-limits|fee-margin|account-artifacts|contract-state-errors|process-lock|wallet-dust-lock|tx-serde|sign-data|approval|dust-balancing-plan|dust-registration-plan|shielded-policy|mainnet-refusal|wallet-session|sdk-layout|swap-offer|offer-envelope|open-offers|coin-picker|host|transport-failure|progress|network-target|wallet-name|owner-only|read-input|contract-keys|dust-cap|endpoint-unreachable|submit-wait|transaction-price|wait-lines|tool-runner)\.ts$/],
   ['core', /^ui\/(colors|format|spinner|terminal-prompter)\.ts$/],
   // What a host calls on its own process: the SDK rejection guard, the sync heap advice.
   ['core', /^process\//],
@@ -100,7 +100,7 @@ const HOMES = [
   ['contract', /^lib\/chain-params\.ts$/],
 
   ['connect', /^commands\/serve(\.definition)?\.ts$/],
-  ['connect', /^lib\/(dapp-connector|ws-rpc|sign-recipe|serve-manager|serve-payer|serve-header|serve-on-port|allowed-origins)\.ts$/],
+  ['connect', /^lib\/(dapp-connector|ws-rpc|sign-recipe|serve-manager|serve-payer|serve-header|serve-on-port|allowed-origins|tool-rpc|signer-client)\.ts$/],
 
   ['dev', /^commands\/(dev|test|localnet)(\.definition)?\.ts$/],
   ['dev', /^lib\/localnet\.ts$/],
@@ -349,7 +349,8 @@ function isTypeOnly(source, match) {
  * The names an import brings in, each with whether it is a type alone, read
  * from the code (`code`, with strings and comments blanked): `import { a, type
  * B } from`, `import x from` (default), `export { a } from`, and for an
- * `import()` the names destructured from it or the one read off it. null when
+ * `import()` the names destructured from it (`= await import()`, or in its
+ * `.then(({ … }) =>`) or the one read off it. null when
  * it brings in a whole module: `import * as`, `export * from`, `import 'x'`,
  * or an `import()` used whole.
  */
@@ -357,6 +358,8 @@ function importedNames(code, match) {
   const at = match.index;
   if (match[0].includes('(')) {
     const after = code.slice(at + match[0].length);
+    const then = /^\s*\)\s*\.\s*then\s*\(\s*(?:async\s*)?\(\s*\{([^{}]*)\}/.exec(after);
+    if (then !== null) return then[1].split(',').map((part) => part.trim()).filter(Boolean).map((part) => ({ name: part.split(':')[0].trim(), typeOnly: false }));
     const read = /^\s*\)\s*\)?\s*\.\s*(\w+)/.exec(after);
     if (read !== null) return [{ name: read[1], typeOnly: false }];
     const destructured = /\{([^{}]*)\}\s*=\s*await\s*$/.exec(code.slice(0, at));

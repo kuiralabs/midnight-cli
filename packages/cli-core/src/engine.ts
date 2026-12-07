@@ -2,9 +2,10 @@
 // The engine contract (the Engine interface and its parts), reading the SDK's
 // and the node's errors (sdk-errors), the wallet cache, the Dust balancing and
 // registration plans, the SDK layout check, transaction hex, and the constants
-// and helpers the engines use that no other package does.
+// and helpers the engines use that no other package does (but the approval
+// prompt, which connect's tool approver asks through too).
 
-export { type ApprovalOptions, promptApproval } from './lib/approval.ts';
+export { type ApprovalOptions, type ApprovalRequest, type ApprovalResult, promptApproval } from './lib/approval.ts';
 export { bindCachesToIndexer, describeIndexerChange } from './lib/cache-indexer.ts';
 export {
   ABANDONED_TX_TIMEOUT_MS, DUST_COST_OVERHEAD, DUST_FEE_BLOCKS_MARGIN,

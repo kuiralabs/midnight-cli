@@ -1,6 +1,6 @@
 // A transfer's arguments, checked before any wallet starts: the CLI checks them
-// before syncing, the MCP server before it issues a confirmation token, so a
-// typo in the amount or the recipient is refused up front.
+// before syncing, the signer (mn serve) before it asks the owner to approve an
+// agent's transfer, so a typo in the amount or the recipient is refused up front.
 
 import * as fs from 'node:fs';
 import { type ParsedArgs, getFlag, hasFlag, UsageError, resolveNetworkName, sdkSetOf, type EngineKeys, parseAmount, parseTokenUnits, type NetworkName, looksLikeShieldedAddress, looksLikeUnshieldedAddress } from '@kuiralabs/midnight-cli-core';

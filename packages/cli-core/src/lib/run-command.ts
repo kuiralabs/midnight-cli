@@ -3,8 +3,8 @@
 // program gives) or as an MCP tool (`captureCommand`, the result kept as
 // JSON). Both do what mn's shell and MCP server do around a handler: refuse a
 // command its definition marks unavailable, write its notice, load its
-// handler, give it the payer or protectors only when its definition asks for
-// them, and run it as one call of the host, with SDK warnings of its own.
+// handler, give it the payer, protectors or tool runner only when its
+// definition asks for them, and run it as one call of the host, with SDK warnings of its own.
 
 import { listedNames } from './agent-guidance.ts';
 import { MINIMAL_FLAG, type ParsedArgs } from './argv.ts';
@@ -16,6 +16,7 @@ import type { Host } from './host.ts';
 import type { Payer } from './payer.ts';
 import { readProcessStandardInput } from './read-input.ts';
 import { readSecretFlags } from './secret-flags.ts';
+import type { ToolRunner } from './tool-runner.ts';
 
 /** A value, or what loads it: a loader is called only for a command whose definition asks for it. */
 export type Provided<T> = T | (() => Promise<T>);
@@ -32,6 +33,8 @@ export interface CommandRun<Protector = unknown> {
   readonly payer?: Provided<Payer>;
   /** What `wallet protect` seals besides the wallets (grant's `accountProtector`). */
   readonly protectors?: Provided<readonly Protector[]>;
+  /** What a command whose definition asks for the tool runner runs tools with (serve's mn_runTool). */
+  readonly tools?: Provided<ToolRunner>;
 }
 
 /** The part of a definition a run reads: what the shell does around the handler, the handler, and the flags whose values are secrets. */
@@ -46,7 +49,7 @@ const provided = async <T>(value: Provided<T>): Promise<T> => (typeof value === 
  * notice to the output's stderr before the handler loads.
  */
 export async function runCommand<Protector = unknown>(definition: RunnableDefinition, args: ParsedArgs, run: CommandRun<Protector> & { readonly output: CallOutput }): Promise<CommandOutcome | void> {
-  const { payer, protectors, notice, unavailable } = definition.shell;
+  const { payer, protectors, tools, notice, unavailable } = definition.shell;
   // Refused like an unknown command: a usage error (exit 2), where its --help shows the general help (exit 0).
   if (unavailable !== undefined) throw new UsageError(unavailable);
   if (notice !== undefined) run.output.stderr(notice);
@@ -59,6 +62,7 @@ export async function runCommand<Protector = unknown>(definition: RunnableDefini
   const given = {
     ...(payer === true && run.payer !== undefined ? { payer: await provided(run.payer) } : {}),
     ...(protectors === true && run.protectors !== undefined ? { protectors: await provided(run.protectors) } : {}),
+    ...(tools === true && run.tools !== undefined ? { tools: await provided(run.tools) } : {}),
   };
   return run.host.sdkWarnings.run((sdkWarnings) => runHandler(handler, args, createCallContext<Protector>({
     host: run.host,

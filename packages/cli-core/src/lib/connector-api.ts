@@ -28,6 +28,10 @@ export interface RpcHandlerContext {
   requestId: number | string;
   /** Handlers can stash arbitrary data here for onResponse to read */
   metadata: Record<string, unknown>;
+  /** The browser origin of the page that opened the connection; undefined for a process on this machine (it sends none), and for a handler called in process. */
+  origin?: string;
+  /** Aborts when the connection closes; absent for a handler called in process. */
+  signal?: AbortSignal;
 }
 
 export type RpcHandler = (params: Record<string, unknown>, context: RpcHandlerContext) => Promise<unknown>;

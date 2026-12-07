@@ -131,7 +131,7 @@ Stable identifiers used in error messages and structured error objects, with the
 | `CONTRACT_NOT_FOUND` | 2 | No contract is deployed at the address on this network. |
 | `ACCOUNT_KEYS_UNAVAILABLE` | 1 | A proving key of the account contract couldn't be had: the installed account build's keys are not published (HTTP 404), or fetching them failed. Nothing was submitted. |
 | `WRONG_PASSPHRASE` | 2 | The passphrase given (`MN_PASSPHRASE`, `MN_PASSPHRASE_FILE` or `MN_PASSPHRASE_COMMAND`) is not the one mn's secrets were encrypted with, or a sealed file was changed. |
-| `PASSPHRASE_REQUIRED` | 2 | A tool needed a secret (a wallet's seed, an account's owner key) and no passphrase could be had: none of `MN_PASSPHRASE`, `MN_PASSPHRASE_FILE` and `MN_PASSPHRASE_COMMAND` is set, and there is no terminal to ask at (the MCP server has none). |
+| `PASSPHRASE_REQUIRED` | 2 | A tool needed a secret (a wallet's seed, an account's owner key) and no passphrase could be had: none of `MN_PASSPHRASE`, `MN_PASSPHRASE_FILE` and `MN_PASSPHRASE_COMMAND` is set, and there is no terminal to ask at (an MCP tool runs in mn serve, which asks at its terminal when it has one). |
 | `BLOCKFROST_PROJECT_ID_REQUIRED` | 4 | The network (preprod or mainnet) is served by Blockfrost and no project id is set for it. |
 | `BLOCKFROST_PROJECT_ID_REJECTED` | 4 | Blockfrost refused the project id (HTTP 403): mistyped, revoked, or for another network. |
 | `BLOCKFROST_LIMIT_REACHED` | 4 | Blockfrost's plan limit or rate limit. |
@@ -142,6 +142,8 @@ Stable identifiers used in error messages and structured error objects, with the
 | `NO_PAYER` | 1 | A command that submits a transaction was called without a payer. |
 | `SERVE_PORT_IN_USE` | 1 | The port mn serve was to use is taken by a process that can't serve this command (another program, or an mn serve for another network, chain or wallet). |
 | `APPROVAL_UNAVAILABLE` | 1 | A request to mn serve needed approval and nobody could be asked: the serve has no terminal and was not started to approve it without asking. |
+| `APPROVAL_REFUSED` | 1 | The owner refused the tool call at mn serve's terminal: nothing ran. |
+| `SIGNER_NOT_RUNNING` | 1 | No mn serve that runs tools answers on the signer's port (MN_SIGNER, default 9932): mn's tools run there, where the owner unlocked mn and approves each write. |
 | `COMMAND_FAILED` | 1 | A command ended with a non-zero exit code without throwing (an MCP test run whose tests failed); the message carries its result. |
 | `NOT_AN_OFFER` | 2 | The bytes given as a swap offer are not one. |
 | `TERMS_MISMATCH` | 2 | A swap offer's own terms differ from the agreed ones. |
@@ -411,7 +413,7 @@ Plain stdout: the raw value as a string, no JSON wrapper. With `--json`: `{"acti
 
 ## MCP tool names
 
-Every tool name shipped in `src/mcp-server.ts` is stable, except the eight `midnight_grant_*` tools and the five `midnight_swap_*` tools, which are experimental: their names, parameters and results can change in any release until they are declared stable here. Current 44 tools:
+Every tool name shipped in `src/mcp-server.ts` is stable, except the eight `midnight_grant_*` tools and the five `midnight_swap_*` tools, which are experimental: their names, parameters and results can change in any release until they are declared stable here. `midnight_confirm_operation` is gone since 0.7.0: a tool that writes runs once the owner approves it at the signer (`mn serve`'s terminal), and its call returns the result. Current 43 tools:
 
 ```
 # Wallet management
@@ -428,9 +430,6 @@ midnight_inspect_cost
 midnight_airdrop              midnight_transfer
 midnight_dust_register        midnight_dust_status
 midnight_tx_status
-
-# Consent
-midnight_confirm_operation
 
 # Configuration
 midnight_config_get           midnight_config_set
@@ -464,15 +463,13 @@ Tool **parameter names** are also stable (the experimental tools excepted). A ne
 
 ## MCP response envelope
 
-Every MCP tool response — success, error, or pending-confirmation token — carries a `_serverVersion` field with the server's `package.json` version. Use it to detect a stale server (CLI on disk says X, responses still say Y means the user's MCP client is talking to a long-lived process from an older install). Underscore prefix marks it as metadata, distinct from tool-shape data fields.
+Every MCP tool response, success or error, carries a `_serverVersion` field with the server's `package.json` version. Use it to detect a stale server (CLI on disk says X, responses still say Y means the user's MCP client is talking to a long-lived process from an older install). Underscore prefix marks it as metadata, distinct from tool-shape data fields.
 
 ```jsonc
 // success:
 { "subcommand": "deploy", "address": "9b3e…", "_serverVersion": "0.6.0" }
-// error:
+// error (the code the signer's tool failed with, or the server's own: SIGNER_NOT_RUNNING, APPROVAL_REFUSED, APPROVAL_UNAVAILABLE):
 { "error": true, "code": "DUST_REQUIRED", "message": "…", "_serverVersion": "0.6.0" }
-// pending-token:
-{ "pending": true, "token": "uuid", "description": "…", "tool": "midnight_transfer", "expiresAt": "2026-11-11T10:05:00.000Z", "nextStep": "…", "_serverVersion": "0.6.0" }
 ```
 
 ## Compatibility aliases (additive shims)

@@ -6,7 +6,8 @@
 // at each resources/read; scripts/write-skill-docs.ts writes the same text to
 // docs/SKILL-CORE.md and docs/SKILL.md, the copies the README links to.
 
-import { PROOF_SERVER_DOCKER_RUN, assembleGuidance, sectionsWithAdded, type GuidancePiece, declaredCodeSets, type CommandRegistry } from '@kuiralabs/midnight-cli-core';
+import { PROOF_SERVER_DOCKER_RUN, assembleGuidance, sectionsWithAdded, type GuidancePiece, declaredCodeSets, type CommandRegistry, DEFAULT_SERVE_PORT } from '@kuiralabs/midnight-cli-core';
+import { SIGNER_PORT_ENV } from './signer-port.ts';
 
 /** skill/core's sections, in order. */
 export const SKILL_CORE_SECTIONS = ['title', 'intent-routing', 'safety-rules', 'when-to-fetch'] as const;
@@ -132,7 +133,7 @@ Act on the user's behalf on Midnight, through what the installed packages bring:
       order: 0,
       body: `### mn's secrets are encrypted under one passphrase
 
-Every secret mn keeps (each wallet's seed and mnemonic, each account's owner key, records and private state) is encrypted at rest under the user's one passphrase. A tool that needs one (a transfer, a grant command, anything that signs or reads a seed) reads the passphrase from the MCP server's environment: \`MN_PASSPHRASE\`, \`MN_PASSPHRASE_FILE\` (a file only the user can read) or \`MN_PASSPHRASE_COMMAND\` (a command that prints it, such as a keychain lookup); without one, it fails with \`PASSPHRASE_REQUIRED\` and changes nothing. It is a secret: never ask for it in chat or echo it. Wallets an earlier mn wrote in plain text still work, with a warning, until the user runs \`midnight wallet protect\` in their own terminal, which encrypts every wallet and account in one step.`,
+Every secret mn keeps (each wallet's seed and mnemonic, each account's owner key, records and private state) is encrypted at rest under the user's one passphrase. Every tool runs in mn serve, the signer, and a tool that needs a secret (a transfer, a grant command, anything that signs or reads a seed) uses the passphrase mn serve was unlocked with: typed at its terminal, or from \`MN_PASSPHRASE_FILE\` (a file only the user can read), \`MN_PASSPHRASE_COMMAND\` (a command that prints it, such as a keychain lookup) or \`MN_PASSPHRASE\` in its environment; without one, it fails with \`PASSPHRASE_REQUIRED\` and changes nothing. The MCP server's own config needs no passphrase. It is a secret: never ask for it in chat or echo it. Wallets an earlier mn wrote in plain text still work, with a warning, until the user runs \`midnight wallet protect\` in their own terminal, which encrypts every wallet and account in one step.`,
     },
     {
       text: 'skill-full',
@@ -260,21 +261,22 @@ Every MCP tool error returns \`{ error: true, code: <ERROR_CODE>, message: <huma
     },
 ];
 
-/** The tools behind the two-step confirmation, as a list of names in the registry's order. */
+/** The tools the owner approves at mn serve's terminal, as a list of names in the registry's order. */
 const confirmedTools = (registry: CommandRegistry): string =>
   registry.tools.filter((tool) => tool.confirmation !== undefined).map((tool) => `\`${tool.name}\``).join(', ');
 
 /**
- * What the skills say from the registry: the safety rule on the confirmed
- * tools, in both, and in skill/full the sets of codes the tools' descriptions
+ * What the skills say from the registry: the signer, and the safety rule on
+ * the tools the owner approves, in both, and in skill/full the sets of codes the tools' descriptions
  * name and the commands no tool runs, which the user runs in a terminal.
  */
 function registryPieces(registry: CommandRegistry): GuidancePiece[] {
-  const confirmation = `- **Some tools use a two-step confirmation token**: ${confirmedTools(registry)}. The first call returns a pending token + description and does nothing else; show the description verbatim, and call \`midnight_confirm_operation({ token })\` only after the user explicitly says yes. The token keeps the wallet and network the first call acted as (the active ones when it named none), and the description names them: confirming runs as them even if the active wallet or network changed since. (\`midnight_wallet_generate\` asks only with \`force: true\`, which replaces a wallet.)`;
+  const signer = `- **Every tool runs in mn serve, the signer**: the user starts \`mn serve\` at a terminal and unlocks mn there; this server holds no secret and sends each call to it (on 127.0.0.1, port \`${SIGNER_PORT_ENV}\`, default ${DEFAULT_SERVE_PORT}). With none running, every call fails with \`SIGNER_NOT_RUNNING\`: ask the user to start \`mn serve\` at a terminal.`;
+  const confirmation = `- **Some tools run only once the owner approves them at mn serve's terminal**: ${confirmedTools(registry)}. mn serve shows the owner what the call does (the wallet and network it acts as, the active ones when it named none, the cost, any endpoint other than the network's own) and runs it as approved; the call waits meanwhile. You can't approve it, and nothing said in the chat does: tell the user to look at mn serve's terminal. A refusal fails with \`APPROVAL_REFUSED\` (don't retry it unchanged), and a serve with no terminal with \`APPROVAL_UNAVAILABLE\`. (\`midnight_wallet_generate\` asks only with \`force: true\`, which replaces a wallet.)`;
   const terminalOnly = registry.commands.filter((command) => command.help !== undefined && (command.mcp?.tools.length ?? 0) === 0).map((command) => `\`mn ${command.name}\``);
   return [
-    { text: 'skill-core', section: 'safety-rules', order: 500, body: `${confirmation} Full flow in \`midnight-wallet://skill/full\`.\n\n` },
-    { text: 'skill-full', section: 'safety-rules', order: 500, body: `${confirmation}\n\n` },
+    { text: 'skill-core', section: 'safety-rules', order: 500, body: `${signer}\n${confirmation} Full flow in \`midnight-wallet://skill/full\`.\n\n` },
+    { text: 'skill-full', section: 'safety-rules', order: 500, body: `${signer}\n${confirmation}\n\n` },
     {
       text: 'skill-full',
       section: 'error-recovery',

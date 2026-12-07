@@ -1,5 +1,9 @@
 // Midnight Wallet CLI — MCP Server
-// Exposes the installed commands' MCP tools via stdio transport
+// Exposes the installed commands' MCP tools via stdio transport. It holds no
+// secret and approves nothing: each tool call, its parameters checked here,
+// runs in the signer, the mn serve the owner started and unlocked at a
+// terminal (127.0.0.1, port MN_SIGNER, default 9932), which asks its owner to
+// approve each write.
 // Launch: midnight-wallet-mcp (or: node dist/mcp-server.js)
 
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
@@ -15,16 +19,14 @@ import {
   type ServerRequest,
 } from '@modelcontextprotocol/sdk/types.js';
 import type { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.js';
-import { servePayer } from '@kuiralabs/midnight-connect';
-import { classifyError, asReported, trimAgentMessage, needsConfirmation, type CommandRun, type Host, UsageError } from '@kuiralabs/midnight-cli-core';
+import { runToolOnSigner, type SignerCallOptions } from '@kuiralabs/midnight-connect';
+import { classifyError, asReported, trimAgentMessage, UsageError } from '@kuiralabs/midnight-cli-core';
 import { PKG_VERSION } from './lib/pkg.ts';
-import { createConfirmationStore } from './lib/mcp/confirmation.ts';
 import { assertKnownParams, assertParamTypes } from './lib/mcp/known-params.ts';
-import { CONFIRM_TOOL, confirmationFor, findTool, listedTools, pinConfirmedTarget, runTool } from './lib/mcp/registry-tools.ts';
-import { ensureHeapForSync } from './lib/heap-guard.ts';
+import { findTool, listedTools } from './lib/mcp/registry-tools.ts';
+import { signerPort } from './lib/mcp/signer-port.ts';
 import { assertNodeSupported } from './lib/node-version.ts';
 import { hideProjectIdsInOutput } from './lib/output-redaction.ts';
-import { createCliHost } from './lib/cli-host.ts';
 import { installedCommands } from './lib/installed-commands.ts';
 import { skillCore, skillFull } from './lib/mcp/skills.ts';
 
@@ -40,8 +42,6 @@ const SKILL_CORE_URI = 'midnight-wallet://skill/core';
 const SKILL_FULL_URI = 'midnight-wallet://skill/full';
 const SKILL_LEGACY_URI = 'midnight-wallet://skill';
 
-const confirmationStore = createConfirmationStore();
-
 // The client is gone once the server's stdin closes: no answer can reach it.
 // Every call still running is cancelled, and the server exits once they have
 // stopped, or after SHUTDOWN_GRACE_MS, whichever is first.
@@ -49,8 +49,8 @@ const SHUTDOWN_GRACE_MS = 2_000;
 const clientGone = new AbortController();
 const callsRunning = new Set<Promise<unknown>>();
 
-// What the host gives the tools' runs, once main() has installed it.
-let host: Host | null = null;
+// The signer's port, once main() has read it.
+let signer: number | null = null;
 
 // ── Server setup ────────────────────────────────────────────
 
@@ -93,7 +93,7 @@ server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
   throw new Error(`Unknown resource: ${uri}`);
 });
 
-// List available tools: the installed commands' tools, from their definitions, then the confirm tool.
+// List available tools: the installed commands' tools, from their definitions.
 server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: listedTools(installedCommands) }));
 
 // Handle tool calls
@@ -107,79 +107,38 @@ server.setRequestHandler(CallToolRequestSchema, (request, extra) => {
 async function callTool(request: CallToolRequest, extra: RequestHandlerExtra<ServerRequest, ServerNotification>) {
   const { name, arguments: rawParams } = request.params;
   const params = (rawParams ?? {}) as Record<string, unknown>;
-  const call = toolCall(request.params._meta?.progressToken, extra);
-
-  // A parameter outside the tool's schema, or not of its type, is refused
-  // before anything runs or a token is given. An unknown tool is reported by
-  // executeTool.
-  const tool = findTool(installedCommands, name);
-  const schema = name === CONFIRM_TOOL.name ? CONFIRM_TOOL : tool;
-  if (schema !== undefined) {
-    try {
-      assertKnownParams(schema, params);
-      assertParamTypes(schema, params);
-    } catch (err) {
-      return errorResponse(err instanceof Error ? err : new Error(String(err)), call);
-    }
-  }
-
-  // Step 2 of confirmation: redeem the token and execute the original tool.
-  if (name === CONFIRM_TOOL.name) {
-    const token = typeof params.token === 'string' ? params.token : '';
-    const pending = confirmationStore.redeem(token);
-    if (!pending) {
-      return errorResponse(new UsageError('Unknown or expired confirmation token. Call the first-step tool again for a new token.'), call);
-    }
-    return executeTool(pending.tool, pending.args, call);
-  }
-
-  // Step 1 of confirmation: return a pending token instead of executing.
-  if (tool !== undefined && needsConfirmation(tool, params)) {
-    // The wallet and network the call acts as are fixed now: confirming runs as them, whatever is active then.
-    let pinned: Record<string, unknown>;
-    let description: string;
-    try {
-      pinned = pinConfirmedTarget(tool, params, call.host.paths().stateRoot);
-      description = await confirmationFor(tool, pinned, call);
-    } catch (err) {
-      return errorResponse(err instanceof Error ? err : new Error(String(err)), call);
-    }
-    const pending = confirmationStore.create({ tool: name, args: pinned, description });
+  try {
+    // An unknown tool, or a parameter outside the tool's schema or not of its
+    // type, is refused here, before the signer is asked; the signer checks again.
+    const tool = findTool(installedCommands, name);
+    if (tool === undefined) throw new UsageError(`Unknown tool: ${name}`);
+    assertKnownParams(tool, params);
+    assertParamTypes(tool, params);
+    if (signer === null) throw new Error('The MCP server took a call before it read its signer\'s port');
+    const result = await runToolOnSigner(signer, name, params, signerCall(request.params._meta?.progressToken, extra));
     return {
-      content: [{
-        type: 'text' as const,
-        text: JSON.stringify(stamp({
-          pending: true,
-          token: pending.token,
-          description: pending.description,
-          tool: pending.tool,
-          expiresAt: new Date(pending.expiresAt).toISOString(),
-          nextStep: 'Show the description to the user, get explicit consent, then call midnight_confirm_operation with this token.',
-        }), null, 2),
-      }],
+      content: [{ type: 'text' as const, text: JSON.stringify(stamp(result), null, 2) }],
     };
+  } catch (err) {
+    return errorResponse(err instanceof Error ? err : new Error(String(err)));
   }
-
-  return executeTool(name, params, call);
 }
 
 /**
- * A tool call's run: it stops when the client cancels the call, and when the
- * client asked for progress (a progress token), each message the command's
- * spinners say goes to it as a progress notification. A message the same as
- * the one before is not sent again.
+ * A tool call's run in the signer: it stops when the client cancels the call
+ * (the connection to the signer is closed, which stops the tool there), and
+ * when the client asked for progress (a progress token), each message the
+ * tool's spinners say goes to it as a progress notification. A message the
+ * same as the one before is not sent again.
  */
-function toolCall(progressToken: ProgressToken | undefined, extra: RequestHandlerExtra<ServerRequest, ServerNotification>): CommandRun {
-  if (host === null) throw new Error('The MCP server took a call before its host was installed');
+function signerCall(progressToken: ProgressToken | undefined, extra: RequestHandlerExtra<ServerRequest, ServerNotification>): SignerCallOptions {
   // Cancelled by the client, or when the client goes away.
   const signal = AbortSignal.any([extra.signal, clientGone.signal]);
-  if (progressToken === undefined) return { signal, payer: servePayer, host };
+  if (progressToken === undefined) return { signal };
   let progress = 0;
   let last: string | undefined;
   return {
     signal,
-    payer: servePayer,
-    host,
     onProgress: (message) => {
       if (message === last) return;
       last = message;
@@ -200,23 +159,10 @@ function stamp<T extends Record<string, unknown>>(payload: T): T & { _serverVers
   return { ...payload, _serverVersion: PKG_VERSION };
 }
 
-async function executeTool(name: string, params: Record<string, unknown>, call: CommandRun) {
-  const tool = findTool(installedCommands, name);
-  if (!tool) return errorResponse(new Error(`Unknown tool: ${name}`), call);
-
-  try {
-    const result = await runTool(tool, params, call);
-    return {
-      content: [{ type: 'text' as const, text: JSON.stringify(stamp(result), null, 2) }],
-    };
-  } catch (err) {
-    return errorResponse(err instanceof Error ? err : new Error(String(err)), call);
-  }
-}
-
-function errorResponse(thrown: Error, call: CommandRun) {
+function errorResponse(thrown: Error) {
   // A node's refusal is reported in the node's words, also when a command wrapped it.
   const error = asReported(thrown);
+  // The code the signer answered with (its tool's command's), or this server's own.
   const { errorCode } = classifyError(error, installedCommands);
   return {
     content: [{
@@ -233,13 +179,8 @@ async function main() {
   assertNodeSupported();
   // Endpoint URLs can carry a Blockfrost project id: no response or log shows it.
   hideProjectIdsInOutput();
-  // What the tools' libraries get from their host, as the CLI gives them (no prompter: no terminal here).
-  host = createCliHost({ prompter: null });
-  // The server runs facades on demand (balance/transfer/etc.). A cold shielded
-  // sync would overflow Node's default heap, so re-exec once at startup with
-  // more headroom. No-op when launched via `mn --mcp` (already bumped) or when
-  // the heap is already large enough. See lib/heap-guard.ts.
-  await ensureHeapForSync();
+  // The tools run in the signer: this server reads no passphrase, opens no wallet and syncs nothing.
+  signer = signerPort(process.env);
   const transport = new StdioServerTransport();
   await server.connect(transport);
   process.stdin.once('end', () => void shutDownForGoneClient());

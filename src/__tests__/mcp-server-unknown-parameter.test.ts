@@ -3,7 +3,8 @@
 // every parameter into a flag unchecked, so a misspelt one was silently
 // dropped and the command ran on its defaults (the CLI has refused unknown flags since the wrong-chain write).
 // Run through this checkout's MCP server as a real process with a temporary
-// home: nothing reaches a chain.
+// home, the calls that pass running in a signer (helpers/signer.ts) with no
+// terminal: nothing reaches a chain.
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
@@ -13,30 +14,33 @@ import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { expectDeclaredToolResult } from './helpers/expect-declared.ts';
+import { startSigner, type TestSigner } from './helpers/signer.ts';
 
 const REPO = fileURLToPath(new URL('../..', import.meta.url));
 const TSX = path.join(REPO, 'node_modules', '.bin', 'tsx');
 
 let home: string;
 let client: Client;
+let signer: TestSigner;
 
 beforeAll(async () => {
   home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mn-mcp-unknown-param-home-')));
-  const env = { ...process.env, HOME: home, NO_COLOR: '1' } as Record<string, string>;
+  signer = await startSigner({ home });
+  const env = { ...process.env, HOME: home, NO_COLOR: '1', MN_SIGNER: String(signer.port) } as Record<string, string>;
   client = new Client({ name: 'mn-test', version: '0' });
   await client.connect(new StdioClientTransport({ command: TSX, args: [path.join(REPO, 'src', 'mcp-server.ts')], env, stderr: 'ignore' }));
 }, 60_000);
 
 afterAll(async () => {
   await client?.close();
+  await signer?.close();
   fs.rmSync(home, { recursive: true, force: true });
 });
 
 const call = async (name: string, args: Record<string, unknown>) => {
   const result = await client.callTool({ name, arguments: args });
   const body = JSON.parse((result.content as Array<{ text: string }>)[0]!.text) as Record<string, unknown>;
-  // The confirm tool is the server's own: called here with no token it issued, it runs no command.
-  if (name !== 'midnight_confirm_operation') expectDeclaredToolResult(name, body);
+  expectDeclaredToolResult(name, body);
   return { isError: result.isError === true, body };
 };
 
@@ -110,7 +114,7 @@ describe('a tool parameter outside the tool\'s schema', () => {
     expect(body.message).toBe('Unknown parameters for midnight_config_get: netwrok, node\nIts parameters: key, network');
   }, 60_000);
 
-  it('is refused before a tool behind confirmation gives a token', async () => {
+  it('is refused before a tool behind confirmation reaches the signer', async () => {
     const { isError, body } = await call('midnight_transfer', { to: 'mn_addr_undeployed1x', amount: '1', network: 'undeployed', nodes: 'ws://x' });
     expect(isError).toBe(true);
     expect(body).toMatchObject({ error: true, code: 'INVALID_ARGS' });
@@ -141,11 +145,6 @@ describe('a tool parameter outside the tool\'s schema', () => {
     expect(body).toMatchObject({ error: true, code: 'WALLET_NOT_FOUND' });
   }, 60_000);
 
-  it('is refused on the confirm tool too', async () => {
-    const { body } = await call('midnight_confirm_operation', { token: 'nope', extra: true });
-    expect(body).toMatchObject({ error: true, code: 'INVALID_ARGS', message: 'Unknown parameter for midnight_confirm_operation: extra\nIts parameters: token' });
-  }, 60_000);
-
   it('leaves a call with only the schema\'s parameters to run as before', async () => {
     const { isError, body } = await call('midnight_config_get', { key: 'network' });
     expect(isError).toBe(false);
@@ -165,7 +164,7 @@ describe('a tool parameter of the wrong type', () => {
     });
   }, 60_000);
 
-  it('refuses force as a string before a token is given', async () => {
+  it('refuses force as a string before the signer is asked', async () => {
     const { body } = await call('midnight_wallet_generate', { name: 'alice', force: 'true' });
     expect(body).toMatchObject({ error: true, code: 'INVALID_ARGS', message: 'Invalid parameter for midnight_wallet_generate: force must be true or false, not "true"' });
     expect(body.token).toBeUndefined();
@@ -187,7 +186,7 @@ describe('a tool parameter of the wrong type', () => {
     ['an item without a field it requires', [{ to: 'carol', amount: '1' }, { to: 'bob' }], 'recipients item 2 has no amount'],
     ['an item with a field it does not take', [{ to: 'carol', amount: '1', memo: 'rent' }], 'recipients item 1 has memo, which it doesn\'t take (its fields: to, amount)'],
     ['an item whose field is not a string', [{ to: 'carol', amount: { n: 1 } }], 'recipients item 1: amount must be a string, not {"n":1}'],
-  ])('refuses an array parameter that is %s, before a token is given', async (_case, recipients, why) => {
+  ])('refuses an array parameter that is %s, before the signer is asked', async (_case, recipients, why) => {
     const { body } = await call('midnight_transfer', { recipients, network: 'undeployed', ...CLOSED });
     expect(body).toMatchObject({ error: true, code: 'INVALID_ARGS', message: `Invalid parameter for midnight_transfer: ${why}` });
     expect(body.token).toBeUndefined();

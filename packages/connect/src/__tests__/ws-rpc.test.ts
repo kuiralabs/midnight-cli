@@ -642,6 +642,76 @@ describe('ws-rpc', () => {
     });
   });
 
+  describe('origin and close signal in handler context', () => {
+    it('gives a handler the page\'s origin, and none for a process on this machine', async () => {
+      const port = nextPort();
+      const origins: Array<string | undefined> = [];
+      server = serve({ host, port, allowedOrigins: ['http://localhost:5173'], handlers: {
+        whence: async (_params, context) => { origins.push(context.origin); return 'ok'; },
+      } });
+
+      const local = await connectClient(port);
+      clients.push(local);
+      let answered = waitForMessage(local);
+      sendRpc(local, 1, 'whence');
+      await answered;
+
+      const page = new WebSocket(`ws://127.0.0.1:${port}`, { origin: 'http://localhost:5173' });
+      clients.push(page);
+      await new Promise<void>((resolve, reject) => { page.once('open', () => resolve()); page.once('error', reject); });
+      answered = waitForMessage(page);
+      sendRpc(page, 0, 'connect', { networkId: 'undeployed' });
+      await answered;
+      answered = waitForMessage(page);
+      sendRpc(page, 1, 'whence');
+      await answered;
+
+      expect(origins).toEqual([undefined, 'http://localhost:5173']);
+      expect([...server.connections.values()].map((conn) => conn.origin)).toEqual([undefined, 'http://localhost:5173']);
+    });
+
+    it('aborts a running handler\'s signal when its connection closes, and not before', async () => {
+      const port = nextPort();
+      let signal: AbortSignal | undefined;
+      let started: () => void = () => {};
+      const running = new Promise<void>((resolve) => { started = resolve; });
+      server = serve({ host, port, handlers: {
+        wait: (_params, context) => new Promise((resolve) => {
+          signal = context.signal;
+          started();
+          context.signal!.addEventListener('abort', () => resolve('stopped'));
+        }),
+      } });
+      const ws = await connectClient(port);
+      sendRpc(ws, 1, 'wait');
+      await running;
+      expect(signal!.aborted).toBe(false);
+
+      ws.close();
+      await expect.poll(() => signal!.aborted).toBe(true);
+    });
+  });
+
+  describe('beforeConnect', () => {
+    it('answers the methods it names without the connect handshake, and refuses the rest as before', async () => {
+      const port = nextPort();
+      server = serve({ host, port, beforeConnect: ['mn_ping'], handlers: {
+        mn_ping: async () => 'pong',
+        getDustBalance: async () => 'ok',
+      } });
+      const ws = await openClient(port);
+      clients.push(ws);
+
+      let answered = waitForMessage(ws);
+      sendRpc(ws, 1, 'mn_ping');
+      expect((await answered).result).toBe('pong');
+
+      answered = waitForMessage(ws);
+      sendRpc(ws, 2, 'getDustBalance');
+      expect((await answered).error.data.code).toBe('Disconnected');
+    });
+  });
+
   describe('createApiError', () => {
     it('creates an APIError with correct properties', () => {
       const err = createApiError('Rejected', 'User said no');

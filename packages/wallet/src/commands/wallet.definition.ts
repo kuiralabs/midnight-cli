@@ -59,8 +59,8 @@ export const walletDefinition: CommandDefinition = {
       takesValue: false,
       subcommands: ['remove'],
       help: ['--yes               Remove without asking (needed off a terminal and with --json)'],
-      // midnight_wallet_remove sets it once the user has confirmed.
-      agent: { notForAgents: 'a person\'s go-ahead: an agent\'s is midnight_confirm_operation' },
+      // midnight_wallet_remove sets it once the owner has approved it at mn serve's terminal.
+      agent: { notForAgents: 'a person\'s go-ahead: for an agent\'s call, the owner\'s approval at mn serve\'s terminal' },
     },
     { name: 'wallet', takesValue: true, subcommands: ['info', 'seed'] },
   ],
@@ -215,7 +215,7 @@ export const walletDefinition: CommandDefinition = {
         annotations: { destructiveHint: true },
         params: [{ name: 'name', schema: { type: 'string' } }],
         required: ['name'],
-        // Run once the user has confirmed (the token), so --yes: the CLI asks no second time.
+        // Run once the owner has approved it at mn serve's terminal, so --yes: the CLI asks no second time.
         argv: { subcommand: 'remove', positionals: ['name'], flags: [], fixedFlags: { yes: true } },
         confirmation: {
           describe: (params) => `Remove wallet ${params.name}: its file, and the seed in it, is deleted from this machine`,
