@@ -17,14 +17,15 @@ let home: string;
 beforeAll(async () => {
   home = realpathSync(mkdtempSync(join(tmpdir(), 'mn-usage-codes-')));
   for (const [name, seed] of [['alice', SEED_A], ['bob', SEED_B]] as const) {
-    expect((await runCli(home, ['wallet', 'generate', name, '--seed', seed, '--json'], { env: PASSPHRASE })).status).toBe(0);
+    expect((await runCli(home, ['wallet', 'generate', name, '--seed', '-', '--json'], { env: PASSPHRASE, input: seed })).status).toBe(0);
   }
 }, 60_000);
 afterAll(() => { rmSync(home, { recursive: true, force: true }); });
 
 /** Runs `args --json` and expects INVALID_ARGS (exit 2) with `message` in its message. */
-async function expectUsageError(args: readonly string[], message: string | RegExp, at = home) {
-  const run = await runCli(at, [...args, '--json'], { env: PASSPHRASE });
+// A secret flag's `-` reads `input`, the standard input.
+async function expectUsageError(args: readonly string[], message: string | RegExp, at = home, input = '') {
+  const run = await runCli(at, [...args, '--json'], { env: PASSPHRASE, input });
   const result = JSON.parse(run.stdout) as { code: string; message: string; exitCode: number };
   expect(result).toMatchObject({ error: true, code: 'INVALID_ARGS', exitCode: 2 });
   if (typeof message === 'string') expect(result.message).toContain(message);
@@ -34,19 +35,21 @@ async function expectUsageError(args: readonly string[], message: string | RegEx
 }
 
 describe('wallet names', () => {
-  it('a name with a path in it', async () => { await expectUsageError(['wallet', 'generate', '../x', '--seed', SEED_A], 'Invalid wallet name'); });
+  it('a name with a path in it', async () => { await expectUsageError(['wallet', 'generate', '../x', '--seed', '-'], 'Invalid wallet name', home, SEED_A); });
 
   it('a name too long, refused before the passphrase is asked for or set', async () => {
     const fresh = realpathSync(mkdtempSync(join(tmpdir(), 'mn-usage-long-')));
     try {
-      await expectUsageError(['wallet', 'generate', 'x'.repeat(300), '--seed', SEED_A], 'Wallet name is 300 characters; at most 64', fresh);
+      await expectUsageError(['wallet', 'generate', 'x'.repeat(300), '--seed', '-'], 'Wallet name is 300 characters; at most 64', fresh, SEED_A);
       expect(existsSync(join(fresh, '.midnight', 'keystore.json'))).toBe(false);
     } finally {
       rmSync(fresh, { recursive: true, force: true });
     }
   });
 
-  it('a wallet that exists already', async () => { await expectUsageError(['wallet', 'generate', 'alice', '--seed', SEED_A], 'already exists'); });
+  it('a wallet that exists already', async () => { await expectUsageError(['wallet', 'generate', 'alice', '--seed', '-'], 'already exists', home, SEED_A); });
+  // Regression: a seed on the command line was taken, where ps and the shell's history keep it.
+  it('a seed on the command line', async () => { await expectUsageError(['wallet', 'generate', 'carol', '--seed', SEED_A], '--seed takes - and reads the seed when the command runs'); });
   it('removing the active wallet', async () => { await expectUsageError(['wallet', 'remove', 'bob'], 'Cannot remove the active wallet'); });
   it('a --wallet that is not a wallet file', async () => {
     const file = join(home, 'not-a-wallet.json');
@@ -57,7 +60,7 @@ describe('wallet names', () => {
   it('removing the only wallet', async () => {
     const fresh = realpathSync(mkdtempSync(join(tmpdir(), 'mn-usage-only-')));
     try {
-      expect((await runCli(fresh, ['wallet', 'generate', 'solo', '--seed', SEED_A, '--json'], { env: PASSPHRASE })).status).toBe(0);
+      expect((await runCli(fresh, ['wallet', 'generate', 'solo', '--seed', '-', '--json'], { env: PASSPHRASE, input: SEED_A })).status).toBe(0);
       // The active wallet named by hand, so solo is the only wallet but not the active one.
       writeFileSync(join(fresh, '.midnight', 'config.json'), JSON.stringify({ network: 'undeployed', wallet: 'gone' }));
       await expectUsageError(['wallet', 'remove', 'solo'], 'it is the only wallet', fresh);
@@ -104,7 +107,7 @@ describe('config', () => {
 
 describe('numbers', () => {
   it.each(['0', 'abc', '70000', '80x'])('serve --port %s', async (port) => { await expectUsageError(['serve', '--port', port], `Invalid port: "${port}"`); });
-  it.each(['99999999999', '-1', '1.5'])('address --index %s', async (index) => { await expectUsageError(['address', '--seed', SEED_A, '--index', index], 'Key index must be a non-negative integer, at most 2147483647'); });
+  it.each(['99999999999', '-1', '1.5'])('address --index %s', async (index) => { await expectUsageError(['address', '--seed', '-', '--index', index], 'Key index must be a non-negative integer, at most 2147483647', home, SEED_A); });
 });
 
 describe('the hidden status command', () => {

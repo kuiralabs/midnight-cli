@@ -123,13 +123,13 @@ describe('a tool parameter outside the tool\'s schema', () => {
     expect(body.pending).toBeUndefined();
   }, 60_000);
 
-  it('lets through a flag of the command its schema gained, which reaches the command', async () => {
-    // address's schema gained --wallet; with --seed given too, the seed wins, as at the CLI.
+  // Regression: midnight_address took a seed, so the secret entered the model's context (HPEC's review, Dec 2026).
+  it('refuses a seed: a secret is no parameter of any tool', async () => {
     const { tools } = await client.listTools();
-    expect(Object.keys(tools.find((t) => t.name === 'midnight_address')!.inputSchema.properties ?? {})).toContain('wallet');
-    const derived = await call('midnight_address', { seed: '01'.repeat(32), network: 'undeployed', wallet: 'nobody' });
-    expect(derived.isError).toBe(false);
-    expect(derived.body).toMatchObject({ network: 'undeployed', index: 0 });
+    expect(Object.keys(tools.find((t) => t.name === 'midnight_address')!.inputSchema.properties ?? {})).not.toContain('seed');
+    const { isError, body } = await call('midnight_address', { seed: '01'.repeat(32), network: 'undeployed' });
+    expect(isError).toBe(true);
+    expect(body).toMatchObject({ error: true, code: 'INVALID_ARGS', message: expect.stringMatching(/^Unknown parameter for midnight_address: seed/) });
   }, 60_000);
 
   it('derives midnight_address from a saved wallet with no seed: the seed is not required, which kept a secret out of the agent\'s context', async () => {
@@ -173,7 +173,7 @@ describe('a tool parameter of the wrong type', () => {
   }, 60_000);
 
   it('names every mistyped parameter: a value outside its list, and an object for a string', async () => {
-    const { body } = await call('midnight_address', { seed: '01'.repeat(32), network: 'testnet', index: { n: 1 } });
+    const { body } = await call('midnight_address', { wallet: 'nobody', network: 'testnet', index: { n: 1 } });
     expect(body).toMatchObject({
       error: true,
       code: 'INVALID_ARGS',
@@ -194,8 +194,9 @@ describe('a tool parameter of the wrong type', () => {
   }, 60_000);
 
   it('takes a number for a string parameter as its digits', async () => {
-    const { isError, body } = await call('midnight_address', { seed: '01'.repeat(32), network: 'undeployed', index: 2 });
-    expect(isError).toBe(false);
-    expect(body).toMatchObject({ network: 'undeployed', index: 2 });
+    // The number passes the type check and reaches the command, which looks for the wallet: no INVALID_ARGS.
+    const { isError, body } = await call('midnight_address', { wallet: 'nobody', network: 'undeployed', index: 2 });
+    expect(isError).toBe(true);
+    expect(body).toMatchObject({ error: true, code: 'WALLET_NOT_FOUND' });
   }, 60_000);
 });

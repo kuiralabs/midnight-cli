@@ -24,9 +24,10 @@ export const addressDefinition: CommandDefinition = {
       name: 'seed',
       takesValue: true,
       help: [
-        '--seed <hex>        Seed to derive from: 64 or 128 hex chars (32-byte raw or 64-byte BIP-39); or set MN_SEED',
+        '--seed -            Derive from a seed (64 or 128 hex chars), typed at the prompt or piped in; or set MN_SEED',
       ],
-      agent: { type: 'string', description: '64 or 128 hex chars (32-byte raw or 64-byte BIP-39)' },
+      secret: { what: 'seed' },
+      agent: { notForAgents: 'a secret: it would reach the model\'s context; agents name a wallet' },
     },
     {
       name: 'wallet',
@@ -37,11 +38,11 @@ export const addressDefinition: CommandDefinition = {
   ],
   help: {
     description: 'Derive and display an unshielded address from a seed or a saved wallet (one of --seed, MN_SEED or --wallet is needed)',
-    usage: 'midnight address (--seed <hex> | --wallet <name>) [--network <name>] [--index <n>]',
+    usage: 'midnight address (--seed - | --wallet <name>) [--network <name>] [--index <n>]',
     flags: [{ flag: 'seed' }, { flag: 'wallet' }, { flag: 'network' }, { flag: 'index' }],
     examples: [
-      'midnight address --seed 0123456789abcdef... --network preprod',
-      'midnight address --seed 0123456789abcdef... --index 1',
+      'midnight address --seed - --network preprod < seed.hex',
+      'midnight address --seed - --index 1 < seed.hex',
       'midnight address --wallet alice --network preview',
     ],
     jsonFields: {
@@ -60,9 +61,9 @@ export const addressDefinition: CommandDefinition = {
     tools: [
       {
         name: 'midnight_address',
-        description: 'Derive an unshielded address from a saved wallet (wallet) or a seed (seed). Prefer wallet: a seed passed here is a secret in the conversation.',
+        description: 'Derive an unshielded address from a saved wallet (wallet).',
         annotations: { readOnlyHint: true, idempotentHint: true },
-        params: [{ flag: 'wallet' }, { flag: 'seed' }, { flag: 'network' }, { flag: 'index' }],
+        params: [{ flag: 'wallet' }, { flag: 'network' }, { flag: 'index' }],
         argv: { flags: 'rest' },
         order: 8,
       },

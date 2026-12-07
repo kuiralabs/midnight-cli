@@ -20,16 +20,17 @@ let home: string;
 beforeAll(() => { home = realpathSync(mkdtempSync(join(tmpdir(), 'mn-shell-codes-'))); });
 afterAll(() => { rmSync(home, { recursive: true, force: true }); });
 
+// The standard input is the seed, which `--seed -` reads off a terminal.
 function mn(...args: string[]) {
   const env: Record<string, string | undefined> = { ...process.env, HOME: home, NO_COLOR: '1' };
   delete env.MN_PASSPHRASE;
-  const run = spawnSync(process.execPath, ['--import', tsxLoader, entryPoint, ...args], { env, encoding: 'utf8', input: '', timeout: 30_000 });
+  const run = spawnSync(process.execPath, ['--import', tsxLoader, entryPoint, ...args], { env, encoding: 'utf8', input: `${SEED}\n`, timeout: 30_000 });
   return { status: run.status, stdout: run.stdout, stderr: run.stderr };
 }
 
 describe('the shell\'s error codes', () => {
   it('reports PASSPHRASE_REQUIRED (exit 2) under --json when a command needs the passphrase and none can be had', () => {
-    const run = mn('wallet', 'generate', 'alice', '--seed', SEED, '--network', 'undeployed', '--json');
+    const run = mn('wallet', 'generate', 'alice', '--seed', '-', '--network', 'undeployed', '--json');
     expect(run.status).toBe(2);
     expect(JSON.parse(run.stdout)).toStrictEqual({
       error: true,
@@ -42,7 +43,7 @@ describe('the shell\'s error codes', () => {
   });
 
   it('shows it as a usage problem at a terminal, with exit 2', () => {
-    const run = mn('wallet', 'generate', 'alice', '--seed', SEED, '--network', 'undeployed');
+    const run = mn('wallet', 'generate', 'alice', '--seed', '-', '--network', 'undeployed');
     expect(run.status).toBe(2);
     expect(run.stderr).toContain("Usage: This needs mn's passphrase.");
   });

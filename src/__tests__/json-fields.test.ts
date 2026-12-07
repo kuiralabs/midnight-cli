@@ -48,7 +48,7 @@ const runs: ReadonlyArray<readonly string[]> = [
   ['wallet', 'remove', 'bob', '--yes'],
   ['wallet', 'protect'],
   ['info'],
-  ['address', '--seed', 'aa'.repeat(32), '--network', 'undeployed'],
+  ['address', '--wallet', 'alice', '--network', 'undeployed'],
   ['genesis-address', '--network', 'undeployed'],
   ['config', 'set', 'network', 'preview'],
   ['config', 'get', 'network'],

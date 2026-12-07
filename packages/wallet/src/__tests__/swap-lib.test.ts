@@ -367,6 +367,7 @@ describe('cancelSwapOffer', () => {
   });
 });
 
+// The cancels below read mn's record at NOW too: on the system clock, a record settled at NOW expired 30 days later (a test that began failing on 2 December 2026).
 describe('listSwapOffers', () => {
   it('lists the wallet\'s open offers, each asked of the indexer; one taken since is listed taken and closed in mn\'s record', async () => {
     alice();
@@ -394,7 +395,7 @@ describe('listSwapOffers', () => {
     expect(readSettledOffers(root, 'undeployed', ADDRESS, NOW).map((o) => [o.id, o.settledBy, o.txHash, o.hash])).toEqual([[taken.id, 'taken', SPENT_ID, SPENT_IN]]);
 
     const { payer, asked } = programPayer();
-    const err = await cancelSwapOffer(host, { ...on(), id: taken.id.slice(0, 8), payer }).catch((e: Error) => e);
+    const err = await cancelSwapOffer(host, { ...on(), now: NOW, id: taken.id.slice(0, 8), payer }).catch((e: Error) => e);
     expect(err).toMatchObject({ code: 'OFFER_TAKEN', spentIn: TAKEN_IN });
     expect(asked).toEqual([]);
   });
@@ -408,7 +409,7 @@ describe('listSwapOffers', () => {
     const { offers } = await listSwapOffers(host, { ...on(), now: NOW });
     expect(offers[0]!.takenIn).toEqual({ txHash: SPENT_ID, hash: SPENT_IN, blockHeight: 800 });
     expect(SPENT_ID).toMatch(/^[0-9a-f]{66}$/);
-    const err = await cancelSwapOffer(host, { ...on(), id: taken.id.slice(0, 8), payer: programPayer().payer }).catch((e: Error) => e);
+    const err = await cancelSwapOffer(host, { ...on(), now: NOW, id: taken.id.slice(0, 8), payer: programPayer().payer }).catch((e: Error) => e);
     expect((err as Error).message).toContain(`spent in transaction ${SPENT_ID} (block 800)`);
     expect((err as Error).message).not.toContain(SPENT_IN);
   });
@@ -420,7 +421,7 @@ describe('listSwapOffers', () => {
     indexer = await startOfferIndexer(['b2'.repeat(32)], false);
     const { offers } = await listSwapOffers(host, { ...on(), now: NOW });
     expect(offers[0]!.takenIn).toEqual({ hash: SPENT_IN, blockHeight: 800 });
-    const err = await cancelSwapOffer(host, { ...on(), id: taken.id.slice(0, 8), payer: programPayer().payer }).catch((e: Error) => e);
+    const err = await cancelSwapOffer(host, { ...on(), now: NOW, id: taken.id.slice(0, 8), payer: programPayer().payer }).catch((e: Error) => e);
     expect(err).toMatchObject({ code: 'OFFER_TAKEN', spentIn: { hash: SPENT_IN, blockHeight: 800 } });
     expect((err as Error).message).toContain(`spent in the transaction with hash ${SPENT_IN} (block 800)`);
   });
@@ -437,7 +438,7 @@ describe('listSwapOffers', () => {
 
     indexer = await startOfferIndexer([]);
     const { payer, asked } = programPayer();
-    const err = await cancelSwapOffer(host, { ...on(), id: taken.id.slice(0, 8), payer }).catch((e: Error) => e);
+    const err = await cancelSwapOffer(host, { ...on(), now: NOW, id: taken.id.slice(0, 8), payer }).catch((e: Error) => e);
     expect(err).toMatchObject({ code: 'OFFER_TAKEN', spentIn: TAKEN_IN });
     expect((err as Error).message).toContain(`spent in transaction ${SPENT_ID} (block 800)`);
     expect((err as Error).message).toContain("mn's record keeps the offer as taken.");

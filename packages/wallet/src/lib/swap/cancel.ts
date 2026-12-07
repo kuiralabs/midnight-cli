@@ -16,6 +16,8 @@ export interface CancelSwapOfferOptions extends PaidCallOptions {
   receiptWaitMs?: number;
   /** Diagnostic lines, as --verbose shows them. */
   log?: VerboseLog;
+  /** The time mn's record of settled offers is read at; the system clock when not given. */
+  now?: Date;
 }
 
 /** What cancelling did. */
@@ -55,7 +57,7 @@ export async function cancelSwapOffer(host: Host, options: CancelSwapOfferOption
   // From mn's record alone, before the wallet opens: opening it syncs, which takes minutes on a hosted network.
   let offer;
   try {
-    offer = findOpenOffer(root, network, address, options.id);
+    offer = findOpenOffer(root, network, address, options.id, options.now);
   } catch (err) {
     // A record an earlier mn kept names the taking transaction by its hash: its identifier is read where the indexer gives it.
     throw await withSpendIdentifier(err, engine, networkConfig, signal);

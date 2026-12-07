@@ -62,6 +62,13 @@ describe('createCommandRegistry', () => {
     }));
   });
 
+  it('refuses a secret flag that agents could pass, or that takes no value', () => {
+    const secret = { what: 'seed' };
+    expect(() => createCommandRegistry([withTools([{ name: 'seed', takesValue: true, secret, agent: { type: 'string' } }], tool)], [])).toThrow(/--seed is a secret, so agents never pass it/);
+    expect(() => createCommandRegistry([withTools([{ name: 'seed', takesValue: false, secret, agent: { notForAgents: 'a secret' } }], tool)], [])).toThrow(/--seed is a secret, so it takes a value/);
+    expect(() => createCommandRegistry([withTools([{ name: 'seed', takesValue: true, secret, agent: { notForAgents: 'a secret' } }], tool)], [])).not.toThrow();
+  });
+
   it('refuses a tool that places a flag its command lacks, one hidden from agents, or one not of its subcommand', () => {
     const flags = [
       { name: 'hidden', takesValue: false, agent: { notForAgents: 'why' } },

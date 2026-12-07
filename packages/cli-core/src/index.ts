@@ -35,7 +35,7 @@ export {
   type CommandHelpSpec, commandHelpSpecs, commandOwnCodes, type CommandPackage, type CommandRegistry,
   confirmationTarget, confirmationText, createCommandRegistry, createPackageRegistry, declaredCodes,
   declaredCodeSets, declaredSets, ENDPOINT_PARAMS, type FlagDefinition, type GlobalFlagHelp,
-  introBriefs, needsConfirmation, NETWORK_PARAM, type RegisteredTool, type ToolAnnotations, toolArgv,
+  introBriefs, needsConfirmation, NETWORK_PARAM, type RegisteredTool, type SecretFlag, type ToolAnnotations, toolArgv,
   type ToolCheckCall, type ToolDefinition, type ToolInputSchema
 } from './lib/command-definition.ts';
 export { assertKnownFlags, findMisplacedFlags, findUnknownFlags } from './lib/command-flags.ts';
@@ -112,6 +112,7 @@ export {
 export { type PhaseTiming } from './lib/phase-tracker.ts';
 export { type ProgressEvent, type ProgressListener, type ProgressSteps, progressSteps } from './lib/progress.ts';
 export { type Prompter } from './lib/prompter.ts';
+export { readSecretFlags, SECRET_FROM_INPUT, type SecretInput } from './lib/secret-flags.ts';
 export { clearDustDirectCache, clearNativeDustCheckpoint, clearShieldedDirectCache } from './lib/reader-cache-files.ts';
 export { type NetworkSettings, resolveBlockfrostProjectId, resolveNetwork, resolveNetworkName } from './lib/resolve-network.ts';
 export {

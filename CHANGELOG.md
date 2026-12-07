@@ -4,6 +4,12 @@ All notable changes to midnight-wallet-cli will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- **A secret is never taken from the command line or from an agent.** `--seed` (`wallet generate`, `generate`, `balance`, `address`, `dust export`), `--mnemonic` (`wallet generate`, `generate`) and `contract --secret-key` take `-`: the secret is asked at the terminal with nothing echoed, or read from the standard input when there is no terminal (`mn wallet generate alice --seed - < seed.hex`). A secret given as the flag's value is refused (`INVALID_ARGS`) before anything runs: there `ps` showed it to other users and the shell kept it in its history. `--secret-key legacy` and `MN_SEED` work as before, and `contract --secret-key-file` is unchanged; the warning for a secret key on the command line is gone, since one can no longer be given. Without a terminal the standard input holds one input, so `--secret-key -` with `--args -` is refused there; at a terminal the secret is asked and `--args -` reads the standard input.
+  - **MCP:** `midnight_wallet_generate` no longer takes `seed` or `mnemonic`, `midnight_address` and `midnight_balance` no longer take `seed`, and the contract tools no longer take `secret-key` (they keep `secret-key-file`): a secret passed to a tool entered the model's context. A call that gives one is refused as an unknown parameter. Restore a wallet at a terminal.
+  - **Library:** a command definition marks a flag `secret` (cli-core's `readSecretFlags` reads it, from `runCommand` and `captureCommand`), and a flag whose `-` reads the standard input `readsStdin`; the registry refuses a secret flag that agents could pass. `cancelSwapOffer` takes `now`, the time mn's record of settled offers is read at.
+
 ## [0.7.0-rc.0] - 2026-11-21
 
 > **A release candidate, on `next`.** Install it with `npm install -g midnight-wallet-cli@next`; `latest` stays 0.6.1. Every @kuiralabs/midnight-* package moves to 0.2.0-rc.0: an engine's `readOffer` changed shape (see below).

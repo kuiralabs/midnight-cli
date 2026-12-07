@@ -66,7 +66,7 @@ export function seedOf(host: SeedHost, source: WalletSource): Promise<ResolvedSe
 
 /**
  * Where a command's arguments say its seed comes from, with uniform precedence:
- *   `--seed <hex>` → `MN_SEED` (env, kept off the process list) → `--wallet <name>` → active wallet.
+ *   `--seed -` (read at the prompt or from stdin) → `MN_SEED` (env, kept off the process list) → `--wallet <name>` → active wallet.
  * MN_SEED is the one in `settings`.
  */
 export function walletSourceOf(args: ParsedArgs, settings: Pick<Settings, 'seed'>, opts: ResolveSeedOptions = {}): WalletSource {
@@ -78,7 +78,7 @@ export function walletSourceOf(args: ParsedArgs, settings: Pick<Settings, 'seed'
   if (walletName === undefined && opts.requireExplicit) {
     throw new UsageError(
       `${opts.label ?? 'This command'} needs a seed source. Provide one of:\n` +
-      '  --seed <hex>     seed as 64 hex chars (32-byte) or 128 (64-byte BIP-39)\n' +
+      '  --seed -         seed as 64 hex chars (32-byte) or 128 (64-byte BIP-39), typed at the prompt or piped in\n' +
       '  MN_SEED=<hex>    same seed via env (kept off the process list)\n' +
       '  --wallet <name>  derive from a saved wallet',
     );

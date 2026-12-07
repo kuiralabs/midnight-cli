@@ -207,6 +207,21 @@ describe('the MCP tools, generated from the registry', () => {
     }
   });
 
+  // Regression: midnight_wallet_generate, midnight_address, midnight_balance and the contract tools took a seed, a
+  // mnemonic or a private-state secret as a parameter, so the secret entered the model's context (HPEC's review, Dec 2026).
+  it('marks every flag that carries a secret, and offers none of them to agents', () => {
+    const SECRET_NAMES = ['seed', 'mnemonic', 'secret-key'];
+    const secretFlags = registry.commands.flatMap((command) => command.flags.filter((f) => SECRET_NAMES.includes(f.name)).map((f) => ({ command: command.name, flag: f })));
+    expect(secretFlags.length).toBeGreaterThan(0);
+    for (const { command, flag } of secretFlags) {
+      expect(flag.secret, `${command} --${flag.name}`).toBeDefined();
+      expect(flag.agent === undefined || 'notForAgents' in flag.agent, `${command} --${flag.name}`).toBe(true);
+    }
+    for (const tool of registry.tools) {
+      for (const name of SECRET_NAMES) expect(Object.keys(tool.inputSchema.properties), tool.name).not.toContain(name);
+    }
+  });
+
   it('shows no flag agents never pass: --verbose, --json, the shell\'s, grant\'s --yes, transfer\'s and airdrop\'s refused --no-cache', () => {
     for (const tool of registry.tools) {
       for (const name of ['verbose', 'json', 'help', 'h', 'version', 'v', 'yes']) expect(Object.keys(tool.inputSchema.properties), tool.name).not.toContain(name);

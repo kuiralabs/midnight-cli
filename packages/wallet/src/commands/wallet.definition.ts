@@ -32,8 +32,9 @@ export const walletDefinition: CommandDefinition = {
       name: 'mnemonic',
       takesValue: true,
       subcommands: ['generate'],
-      help: ['--mnemonic "..."    Restore from a BIP-39 mnemonic (12 to 24 words; a new wallet gets 24)'],
-      agent: { type: 'string', description: 'A BIP-39 mnemonic to restore from: 12 to 24 words from the English wordlist' },
+      help: ['--mnemonic -        Restore from a BIP-39 mnemonic (12 to 24 words; a new wallet gets 24), typed at the prompt or piped in (--mnemonic - < words.txt); never on the command line'],
+      secret: { what: 'mnemonic' },
+      agent: { notForAgents: 'a secret: it would reach the model\'s context; restore a wallet at a terminal' },
     },
     {
       name: 'network',
@@ -48,9 +49,10 @@ export const walletDefinition: CommandDefinition = {
       takesValue: true,
       subcommands: ['generate'],
       help: [
-        '--seed <hex>        Restore from a seed: 64 or 128 hex chars (32-byte raw or 64-byte BIP-39)',
+        '--seed -            Restore from a seed: 64 or 128 hex chars (32-byte raw or 64-byte BIP-39), typed at the prompt or piped in (--seed - < seed.hex); never on the command line',
       ],
-      agent: { type: 'string', description: '64 or 128 hex chars (32-byte raw or 64-byte BIP-39)' },
+      secret: { what: 'seed' },
+      agent: { notForAgents: 'a secret: it would reach the model\'s context; restore a wallet at a terminal' },
     },
     {
       name: 'yes',
@@ -140,13 +142,11 @@ export const walletDefinition: CommandDefinition = {
     tools: [
       {
         name: 'midnight_wallet_generate',
-        description: 'Create a wallet and make it the active wallet, as `midnight wallet generate` does. Its seed and mnemonic are not returned; the user sees them at a terminal with `midnight wallet seed <name>`.',
+        description: 'Create a new wallet and make it the active wallet, as `midnight wallet generate` does. Its seed and mnemonic are not returned; the user sees them at a terminal with `midnight wallet seed <name>`. Restoring a wallet from a seed or mnemonic is not offered here: the secret would enter the conversation, so the user does it at a terminal.',
         annotations: { destructiveHint: true },
         params: [
           { name: 'name', schema: { type: 'string' } },
           { flag: 'network' },
-          { flag: 'seed' },
-          { flag: 'mnemonic' },
           { flag: 'force' },
         ],
         required: ['name'],

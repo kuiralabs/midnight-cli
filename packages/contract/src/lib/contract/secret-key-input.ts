@@ -72,12 +72,3 @@ function nonEmpty(text: string, from: string): string {
   return trimmed;
 }
 
-/**
- * A warning when the private-state secret came on the command line: there it
- * is in `ps`, the shell's history or the agent's transcript. None for
- * `legacy`, which names the wallet's public coin key, not a secret.
- */
-export function inlineSecretKeyWarning(given: GivenSecretKey): string | undefined {
-  if (given.source !== 'inline' || given.secretKey === LEGACY_SECRET_KEY) return undefined;
-  return '--secret-key put the contract\'s private-state secret (its owner\'s secret) on the command line, where other users see it in ps and the shell keeps it in its history, or in the agent\'s transcript. Give it with --secret-key-file <path> or --secret-key - (the standard input).';
-}

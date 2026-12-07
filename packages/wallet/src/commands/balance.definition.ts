@@ -29,8 +29,9 @@ export const balanceDefinition: CommandDefinition = {
     {
       name: 'seed',
       takesValue: true,
-      help: ['--seed <hex>        Check the wallet of this seed instead of a saved one (or set MN_SEED)'],
-      agent: { type: 'string', description: 'Seed to check instead of a wallet: 64 or 128 hex chars (32-byte raw or 64-byte BIP-39)' },
+      help: ['--seed -            Check the wallet of a seed instead of a saved one, typed at the prompt or piped in (or set MN_SEED)'],
+      secret: { what: 'seed' },
+      agent: { notForAgents: 'a secret: it would reach the model\'s context; agents name a wallet' },
     },
     {
       name: 'shielded',
@@ -60,7 +61,7 @@ export const balanceDefinition: CommandDefinition = {
   ],
   help: {
     description: 'Check a wallet\'s unshielded + shielded balance, or an address\'s unshielded balance',
-    usage: 'midnight balance [address] [--wallet <name|file> | --seed <hex>] [--shielded] [--force-shielded] [--network <name>] [--no-cache] [--node <url>] [--indexer-ws <url>] [--proof-server <url>] [--verbose]',
+    usage: 'midnight balance [address] [--wallet <name|file> | --seed -] [--shielded] [--force-shielded] [--network <name>] [--no-cache] [--node <url>] [--indexer-ws <url>] [--proof-server <url>] [--verbose]',
     flags: [
       '<address>           Check a specific address (unshielded only, no wallet sync)',
       '',

@@ -16,7 +16,8 @@ export const generateDefinition: CommandDefinition = {
     {
       name: 'mnemonic',
       takesValue: true,
-      help: ['--mnemonic "..."    Restore from a BIP-39 mnemonic (12 to 24 words; a new wallet gets 24)'],
+      help: ['--mnemonic -        Restore from a BIP-39 mnemonic, typed at the prompt or piped in; never on the command line'],
+      secret: { what: 'mnemonic' },
     },
     {
       name: 'network',
@@ -32,13 +33,14 @@ export const generateDefinition: CommandDefinition = {
       name: 'seed',
       takesValue: true,
       help: [
-        '--seed <hex>        Restore from a seed: 64 or 128 hex chars (32-byte raw or 64-byte BIP-39)',
+        '--seed -            Restore from a seed: 64 or 128 hex chars, typed at the prompt or piped in; never on the command line',
       ],
+      secret: { what: 'seed' },
     },
   ],
   help: {
     description: '(Deprecated — use "midnight wallet generate <name>" instead)',
-    usage: 'midnight generate [--network <name>] [--seed <hex>] [--mnemonic "..."] [--output <file>] [--force]',
+    usage: 'midnight generate [--network <name>] [--seed -] [--mnemonic -] [--output <file>] [--force]',
     flags: [
       { flag: 'network' },
       { flag: 'seed' },

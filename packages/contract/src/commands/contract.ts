@@ -12,7 +12,6 @@ import { showPaidStep } from '@kuiralabs/midnight-wallet/commands';
 import { receiptJson } from '@kuiralabs/midnight-chain';
 import { resolveContractCallRequest, resolveContractDeployRequest, resolveDappDir, resolveScanDir, type ContractCallRequest } from '../lib/contract/request.ts';
 import { readProcessStdin, type StdinReader } from '../lib/contract/args-input.ts';
-import { inlineSecretKeyWarning } from '../lib/contract/secret-key-input.ts';
 import type { FreshCoin } from '../lib/contract/coin-shorthand.ts';
 import type { HeldCoin } from '../lib/contract/held-coins.ts';
 import {
@@ -139,12 +138,6 @@ export function inlinePrivateArgumentsWarning(request: Pick<ContractCallRequest,
   return `${request.circuit}'s proof keeps ${kept.length === 1 ? `its argument ${named}` : `its arguments ${named}`} private, and --args (an MCP tool's args) put ${kept.length === 1 ? 'it' : 'them'} on the command line, where other users see ${kept.length === 1 ? 'it' : 'them'} in ps and the shell keeps ${kept.length === 1 ? 'it' : 'them'} in its history, or in the agent's transcript. Give private arguments with --args-file <path> (an MCP tool's args-file) or --args - (the standard input).`;
 }
 
-/** Warns when the request's private-state secret came on the command line (secret-key-input.ts). */
-function warnOfInlineSecret(request: { privateStateSecretKey?: string; secretKeySource?: 'inline' | 'file' | 'stdin' | 'none' }, ctx: CallContext): void {
-  const warning = inlineSecretKeyWarning({ secretKey: request.privateStateSecretKey, source: request.secretKeySource ?? 'none' });
-  if (warning !== undefined) ctx.warn(warning);
-}
-
 /**
  * Why a call's --secret-key seeded nothing (call-private-state.ts): the
  * contract's store already held a private state, which doesn't hold that
@@ -207,7 +200,6 @@ async function handleDeploy(args: ParsedArgs, payer: Payer, ctx: CallContext): P
   const dryRun = hasFlag(args, 'dry-run');
   const request = resolveContractDeployRequest(args, process.cwd(), stdinReaderFor(args));
   const { info, constructorArgs } = request;
-  warnOfInlineSecret(request, ctx);
 
   if (!jsonMode) {
     ctx.output.stderr('\n' + header(dryRun ? 'Contract Deploy (dry run)' : 'Contract Deploy') + '\n\n');
@@ -298,7 +290,6 @@ async function handleCall(args: ParsedArgs, payer: Payer, ctx: CallContext): Pro
   const { info, address, circuit } = request;
   const exposed = inlinePrivateArgumentsWarning(request);
   if (exposed !== undefined) ctx.warn(exposed);
-  warnOfInlineSecret(request, ctx);
 
   if (!jsonMode) {
     ctx.output.stderr('\n' + header(dryRun ? 'Contract Call (dry run)' : 'Contract Call') + '\n\n');

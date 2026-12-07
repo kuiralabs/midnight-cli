@@ -68,6 +68,21 @@ export interface FlagDefinition {
    * registry refuses a definition where one doesn't); absent: no tool takes it.
    */
   readonly agent?: ParamSchema | NotForAgents;
+  /**
+   * The value is a secret, read when the command runs (`-`: at the terminal, else the standard input) and never taken
+   * from the command line (secret-flags.ts). Such a flag is never offered to agents.
+   */
+  readonly secret?: SecretFlag;
+  /** `-` as its value reads the standard input, which holds one input: a secret flag's `-` cannot read it too (secret-flags.ts). */
+  readonly readsStdin?: boolean;
+}
+
+/** What a secret flag holds, as messages name it, and the words it takes that are not secrets. */
+export interface SecretFlag {
+  /** As messages name it: "seed", "mnemonic". */
+  readonly what: string;
+  /** Values passed through as they are (`--secret-key legacy`). */
+  readonly keywords?: readonly string[];
 }
 
 /** One entry of the Flags section of `help <command>`: a line as shown, or a flag's own help lines. */
@@ -311,6 +326,9 @@ function checkDefinition(command: CommandDefinition): void {
   }
   for (const flag of command.flags) {
     if (flag.help !== undefined && !shown.has(flag.name)) throw new CommandDefinitionError(`${command.name}: --${flag.name} has help lines that help never shows`);
+    if (flag.secret !== undefined && !flag.takesValue) throw new CommandDefinitionError(`${command.name}: --${flag.name} is a secret, so it takes a value (-)`);
+    // A secret never reaches an agent: a schema would let a tool carry it into the model's context.
+    if (flag.secret !== undefined && isParamSchema(flag.agent)) throw new CommandDefinitionError(`${command.name}: --${flag.name} is a secret, so agents never pass it (notForAgents)`);
     for (const sub of flag.subcommands ?? []) {
       if (!command.subcommands?.includes(sub)) throw new CommandDefinitionError(`${command.name}: --${flag.name} applies to "${sub}", not one of its subcommands`);
     }

@@ -23,8 +23,9 @@ export const dustDefinition: CommandDefinition = {
       takesValue: true,
       subcommands: ['export'],
       help: [
-        '--seed <hex>          64 or 128 hex chars, 32-byte raw or 64-byte BIP-39 (export only; or set MN_SEED env to keep it off argv)',
+        '--seed -              Export from a seed (64 or 128 hex chars), typed at the prompt or piped in (export only; or set MN_SEED)',
       ],
+      secret: { what: 'seed' },
     },
     {
       name: 'verbose',
@@ -61,7 +62,7 @@ export const dustDefinition: CommandDefinition = {
   ],
   help: {
     description: 'Register UTXOs for dust (fee token) generation, check status, or export a restorable snapshot',
-    usage: 'midnight dust <register|status|export> [--wallet <name|file>] [--seed <hex> (export only)] [--proof-server <url>] [--node <url>] [--indexer-ws <url>] [--no-cache (status only)]',
+    usage: 'midnight dust <register|status|export> [--wallet <name|file>] [--seed - (export only)] [--proof-server <url>] [--node <url>] [--indexer-ws <url>] [--no-cache (status only)]',
     flags: [
       'register            Register NIGHT UTXOs for dust generation',
       'status              Check dust registration; if registered, also shows dust balance',
@@ -83,7 +84,7 @@ export const dustDefinition: CommandDefinition = {
       'midnight dust register',
       'midnight dust status',
       'midnight dust export --json',
-      'midnight dust export --seed <hex> --json',
+      'midnight dust export --seed - --json < seed.hex',
     ],
     jsonFields: {
       subcommand: 'register, status, or export',

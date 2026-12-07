@@ -1,6 +1,6 @@
 // generate command — create a new wallet (DEPRECATED)
 // Use "midnight wallet generate <name>" instead.
-// Three modes: random mnemonic (default), --seed <hex>, --mnemonic "..."
+// Three modes: random mnemonic (default), --seed -, --mnemonic - (each read at the prompt or from stdin)
 // Legacy behavior: saves to ~/.midnight/wallet.json (or --output <file>)
 
 import * as fs from 'fs';

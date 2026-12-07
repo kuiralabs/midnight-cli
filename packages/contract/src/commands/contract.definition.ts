@@ -60,6 +60,7 @@ export const contractDefinition: CommandDefinition = {
     {
       name: 'args',
       takesValue: true,
+      readsStdin: true,
       subcommands: ['deploy', 'call'],
       help: [
         '--args \'<json>\'               JSON arguments, for public values only: constructor args (deploy) or circuit args (call), an array in order or an object read by its values in order (its keys are not matched to parameter names: list them in the circuit\'s order). Numbers auto-coerce to BigInt; "123n" strings parse as BigInt; arrays of 0–255 ints become Uint8Array. On the command line they are in ps and the shell\'s history: a circuit\'s arguments are private inputs to its proof, so give private ones with --args-file or --args -, and mn warns when it sees a circuit keep one private',
@@ -127,14 +128,11 @@ export const contractDefinition: CommandDefinition = {
       takesValue: true,
       subcommands: ['deploy', 'call'],
       help: [
-        '--secret-key <64-hex>         The private-state secret (deploy, call), for a contract whose owner is public_key(secret_key()). Default: one derived from the wallet\'s seed, the same on every run. It is the owner\'s secret: on the command line it is in ps and the shell\'s history, so mn warns; give it with --secret-key-file or --secret-key -. It reaches the contract script through its environment, never argv; the private state it seeds is kept under mn\'s state root (~/.midnight/contract-state/<network>/<address>/, one store per contract, owner-only), encrypted with a key derived from the wallet\'s seed. A call starts from the private state stored for the contract (what the last call\'s witnesses left), so on call the secret seeds it only when none is stored yet, and mn warns when the stored state doesn\'t hold the secret given',
-        '--secret-key -                Read the private-state secret from the standard input (deploy, call): mn contract call ... --secret-key - < owner.key. Not with --args -',
+        '--secret-key -                The private-state secret (deploy, call), 64 hex characters, for a contract whose owner is public_key(secret_key()): typed at the prompt, else read from the standard input (mn contract call ... --secret-key - < owner.key). Never on the command line, where ps and the shell\'s history keep it. Default: one derived from the wallet\'s seed, the same on every run. It reaches the contract script through its environment, never argv; the private state it seeds is kept under mn\'s state root (~/.midnight/contract-state/<network>/<address>/, one store per contract, owner-only), encrypted with a key derived from the wallet\'s seed. A call starts from the private state stored for the contract (what the last call\'s witnesses left), so on call the secret seeds it only when none is stored yet, and mn warns when the stored state doesn\'t hold the secret given',
         '--secret-key legacy           (call) The secret an mn before 0.6.0 used by default: the wallet\'s public coin key. Only for calling a contract deployed with that default',
       ],
-      agent: {
-        type: 'string',
-        description: 'The private-state secret, 64 hex chars, for a contract whose owner is public_key(secret_key()); by default one derived from the wallet\'s seed. On call, "legacy" uses the default of an mn before 0.6.0 (the wallet\'s public coin key) for a contract deployed with it. The private state it seeds is kept under mn\'s state root, one store per contract (~/.midnight/contract-state/<network>/<address>/), encrypted with a key from the wallet\'s seed',
-      },
+      secret: { what: 'private-state secret', keywords: ['legacy'] },
+      agent: { notForAgents: 'a secret: it would reach the model\'s context; agents give --secret-key-file' },
     },
     {
       name: 'secret-key-file',
@@ -230,7 +228,7 @@ export const contractDefinition: CommandDefinition = {
       dryRun: 'true when --dry-run priced the deploy or call and stopped: nothing was proven or sent, and there is no address, txHash or receipt (deploy, call)',
       freshCoins: 'The fresh coins mn made for {"@coin": ...} arguments: [{argument, nonce}], the nonce in hex, by which a contract may name the coin later (call; absent when none)',
       heldCoins: 'The coins the call gave the contract, recorded in its private state under mnHeldCoins (by nonce) for a witness to spend: [{argument, commitment, mtIndex}] (call; absent when none)',
-      warnings: 'Notes on the deploy or call: --args gave arguments its circuit keeps private, which belong in --args-file or --args - (call); --secret-key put the private-state secret on the command line, where --secret-key-file or --secret-key - belong (deploy, call); the given secret was not used, since the contract\'s store already holds a private state without it (call)',
+      warnings: 'Notes on the deploy or call: --args gave arguments its circuit keeps private, which belong in --args-file or --args - (call); the given secret was not used, since the contract\'s store already holds a private state without it (call)',
       fields: 'Ledger fields, each a string (state)',
       maps: 'Ledger maps, each with its size (state)',
       raw: 'The ledger state undecoded, when the compiled contract is not at hand (state)',

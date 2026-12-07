@@ -14,7 +14,7 @@ let home: string;
 
 beforeAll(async () => {
   home = realpathSync(mkdtempSync(join(tmpdir(), 'mn-wallet-seed-')));
-  const made = await runCli(home, ['wallet', 'generate', 'alice', '--seed', SEED, '--json'], { env: PASSPHRASE });
+  const made = await runCli(home, ['wallet', 'generate', 'alice', '--seed', '-', '--json'], { env: PASSPHRASE, input: SEED });
   expect(made.status).toBe(0);
 }, 60_000);
 afterAll(async () => { rmSync(home, { recursive: true, force: true }); });

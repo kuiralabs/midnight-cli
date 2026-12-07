@@ -14,6 +14,8 @@ import { commandOwnCodes, declaredSets } from './command-definition.ts';
 import { CommandFailedError, UsageError } from './errors.ts';
 import type { Host } from './host.ts';
 import type { Payer } from './payer.ts';
+import { readProcessStandardInput } from './read-input.ts';
+import { readSecretFlags } from './secret-flags.ts';
 
 /** A value, or what loads it: a loader is called only for a command whose definition asks for it. */
 export type Provided<T> = T | (() => Promise<T>);
@@ -32,8 +34,8 @@ export interface CommandRun<Protector = unknown> {
   readonly protectors?: Provided<readonly Protector[]>;
 }
 
-/** The part of a definition a run reads: what the shell does around the handler, and the handler. */
-export type RunnableDefinition = Pick<CommandDefinition, 'shell' | 'load'>;
+/** The part of a definition a run reads: what the shell does around the handler, the handler, and the flags whose values are secrets. */
+export type RunnableDefinition = Pick<CommandDefinition, 'shell' | 'load'> & Partial<Pick<CommandDefinition, 'flags'>>;
 
 const provided = async <T>(value: Provided<T>): Promise<T> => (typeof value === 'function' ? (value as () => Promise<T>)() : value);
 
@@ -48,6 +50,11 @@ export async function runCommand<Protector = unknown>(definition: RunnableDefini
   // Refused like an unknown command: a usage error (exit 2), where its --help shows the general help (exit 0).
   if (unavailable !== undefined) throw new UsageError(unavailable);
   if (notice !== undefined) run.output.stderr(notice);
+  // A secret flag's `-` is read now (the terminal, else the standard input, which an MCP call has none of); a literal secret is refused.
+  await readSecretFlags(definition.flags ?? [], args, {
+    prompter: run.host.prompter,
+    ...(MINIMAL_FLAG in args.flags ? {} : { readStdin: readProcessStandardInput }),
+  });
   const { default: handler } = await definition.load();
   const given = {
     ...(payer === true && run.payer !== undefined ? { payer: await provided(run.payer) } : {}),

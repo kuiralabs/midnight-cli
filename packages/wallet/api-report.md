@@ -38,6 +38,7 @@ export interface CancelSwapOfferOptions extends PaidCallOptions {
     id: string;
     receiptWaitMs?: number;
     log?: VerboseLog;
+    now?: Date;
 }
 export declare function cancelSwapOffer(host: Host, options: CancelSwapOfferOptions): Promise<CancelledSwapOffer>;
 export interface CancelledSwapOffer {

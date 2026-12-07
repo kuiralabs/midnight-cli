@@ -18,7 +18,6 @@ import { localIndexerFlags } from '../../test-support/local-indexer.ts';
 import { ownCall } from './helpers/own-call.ts';
 
 const TEST_DIR = path.join(os.tmpdir(), `midnight-run-cmd-test-${process.pid}`);
-const TEST_SEED = '0000000000000000000000000000000000000000000000000000000000000002';
 
 const TEST_CONFIG_SEED = 'aabbccdd00112233aabbccdd00112233aabbccdd00112233aabbccdd00112233';
 const TEST_CONFIG: WalletConfig = {
@@ -82,7 +81,9 @@ describe('captureCommand with mn\'s commands', () => {
   });
 
   it('captures JSON output from address command', async () => {
-    const args = parseArgs(['address', '--seed', TEST_SEED, '--network', 'undeployed']);
+    const walletFile = path.join(TEST_DIR, 'wallet.json');
+    saveWalletConfig(TEST_CONFIG, walletFile);
+    const args = parseArgs(['address', '--wallet', walletFile, '--network', 'undeployed']);
     const result = await captureCommand(addressDefinition, args, ownCall());
 
     expect((result.address as string).startsWith('mn_addr_undeployed1')).toBe(true);

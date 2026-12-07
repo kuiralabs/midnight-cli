@@ -25,7 +25,7 @@ beforeEach(async () => {
   home = mkdtempSync(join(tmpdir(), 'mn-wallet-remove-'));
   root = join(home, '.midnight');
   expect((await runCli(home, ['wallet', 'generate', 'alice', '--json'], { env: PASSPHRASE })).status).toBe(0);
-  expect((await runCli(home, ['wallet', 'generate', 'bob', '--seed', BOB_SEED, '--json'], { env: PASSPHRASE })).status).toBe(0);
+  expect((await runCli(home, ['wallet', 'generate', 'bob', '--seed', '-', '--json'], { env: PASSPHRASE, input: BOB_SEED })).status).toBe(0);
   expect((await runCli(home, ['wallet', 'use', 'alice'], { env: PASSPHRASE })).status).toBe(0);
 }, 120_000);
 afterEach(() => rmSync(home, { recursive: true, force: true }));
@@ -63,7 +63,7 @@ describe('wallet remove', () => {
     expect(caches.filter(existsSync)).toEqual(caches);
 
     // Without --json, the same on stderr.
-    const again = await runCli(home, ['wallet', 'generate', 'bob', '--seed', BOB_SEED, '--json'], { env: PASSPHRASE });
+    const again = await runCli(home, ['wallet', 'generate', 'bob', '--seed', '-', '--json'], { env: PASSPHRASE, input: BOB_SEED });
     expect(again.status, again.stdout).toBe(0);
     // Generating made bob the active wallet.
     expect((await runCli(home, ['wallet', 'use', 'alice'], { env: PASSPHRASE })).status).toBe(0);
@@ -84,7 +84,7 @@ describe('wallet remove', () => {
 
   // Regression: removing a copy cleared the caches the original still reads.
   it('removing a copy of a wallet keeps the caches the original still needs', async () => {
-    expect((await runCli(home, ['wallet', 'generate', 'bob-copy', '--seed', BOB_SEED, '--json'], { env: PASSPHRASE })).status).toBe(0);
+    expect((await runCli(home, ['wallet', 'generate', 'bob-copy', '--seed', '-', '--json'], { env: PASSPHRASE, input: BOB_SEED })).status).toBe(0);
     expect((await runCli(home, ['wallet', 'use', 'alice'], { env: PASSPHRASE })).status).toBe(0);
     const caches = bobsReaderCaches();
     const run = await runCli(home, ['wallet', 'remove', 'bob-copy', '--yes', '--json'], { env: PASSPHRASE });

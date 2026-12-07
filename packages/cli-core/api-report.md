@@ -223,6 +223,8 @@ export interface FlagDefinition {
     readonly subcommands?: readonly string[];
     readonly help?: readonly string[];
     readonly agent?: ParamSchema | NotForAgents;
+    readonly secret?: SecretFlag;
+    readonly readsStdin?: boolean;
 }
 export interface GlobalFlagHelp {
     readonly name: string;
@@ -237,6 +239,10 @@ export declare const NETWORK_PARAM: ParamSchema;
 export interface RegisteredTool extends ToolDefinition {
     readonly inputSchema: ToolInputSchema;
     readonly command: CommandDefinition;
+}
+export interface SecretFlag {
+    readonly what: string;
+    readonly keywords?: readonly string[];
 }
 export interface ToolAnnotations {
     readonly readOnlyHint?: boolean;
@@ -1011,6 +1017,12 @@ export interface Prompter {
     ask(question: string): Promise<string | null>;
     askSecret(question: string): Promise<string | null>;
 }
+export declare function readSecretFlags(flags: readonly FlagDefinition[], args: ParsedArgs, input: SecretInput): Promise<void>;
+export declare const SECRET_FROM_INPUT = "-";
+export interface SecretInput {
+    readonly prompter: Prompter | null;
+    readonly readStdin?: () => string;
+}
 export declare function clearDustDirectCache(network: string | undefined, pubkeyHex: string | undefined, root: string): void;
 export declare function clearNativeDustCheckpoint(network: string | undefined, pubkeyHex: string | undefined, root: string): void;
 export declare function clearShieldedDirectCache(network: string | undefined, pubkeyHex: string | undefined, root: string): void;
@@ -1035,7 +1047,7 @@ export type Provided<T> = T | (() => Promise<T>);
 export declare function runCommand<Protector = unknown>(definition: RunnableDefinition, args: ParsedArgs, run: CommandRun<Protector> & {
     readonly output: CallOutput;
 }): Promise<CommandOutcome | void>;
-export type RunnableDefinition = Pick<CommandDefinition, 'shell' | 'load'>;
+export type RunnableDefinition = Pick<CommandDefinition, 'shell' | 'load'> & Partial<Pick<CommandDefinition, 'flags'>>;
 export declare function toolDescription(registry: Pick<CommandRegistry, 'code'>, tool: RegisteredTool): string;
 export interface CallSdkWarnings {
     listen(listener: SdkWarningListener | undefined): () => void;

@@ -7,7 +7,6 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { contractCallRequest, contractDeployRequest, resolveContractCallRequest, resolveContractDeployRequest, resolveScanDir } from '../lib/contract/request.ts';
 import { parseArgs, UsageError } from '@kuiralabs/midnight-cli-core';
-import { inlineSecretKeyWarning } from '../lib/contract/secret-key-input.ts';
 import { spawn, execFileSync } from 'node:child_process';
 
 const UINT = { 'type-name': 'Uint', maxval: 255 };
@@ -187,14 +186,6 @@ describe('--secret-key-file and --secret-key -', () => {
     expect(() => deploy('--secret-key', '-')).toThrow('--secret-key - reads the secret from the standard input');
     expect(() => deploy('--secret-key-file', join(dir, 'missing.key'))).toThrow(/Can't read --secret-key-file .*missing\.key \(ENOENT\)/);
     try { deploy('--secret-key-file', join(dir, 'bad.key')); } catch (err) { expect((err as Error).message).not.toContain('not-the-secret-123'); }
-  });
-
-  it('warn when the secret is on the command line, never for a file, the standard input or legacy', () => {
-    expect(inlineSecretKeyWarning({ secretKey: key, source: 'inline' })).toMatch(/^--secret-key put the contract's private-state secret .* on the command line.*--secret-key-file <path> or --secret-key -/);
-    expect(inlineSecretKeyWarning({ secretKey: key, source: 'inline' })).not.toContain(key);
-    expect(inlineSecretKeyWarning({ secretKey: key, source: 'file' })).toBeUndefined();
-    expect(inlineSecretKeyWarning({ secretKey: key, source: 'stdin' })).toBeUndefined();
-    expect(inlineSecretKeyWarning({ secretKey: 'legacy', source: 'inline' })).toBeUndefined();
   });
 });
 
