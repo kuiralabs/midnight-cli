@@ -132,7 +132,7 @@ Act on the user's behalf on Midnight, through what the installed packages bring:
       order: 0,
       body: `### mn's secrets are encrypted under one passphrase
 
-Every secret mn keeps (each wallet's seed and mnemonic, each account's owner key, records and private state) is encrypted at rest under the user's one passphrase. A tool that needs one (a transfer, a grant command, anything that signs or reads a seed) reads the passphrase from \`MN_PASSPHRASE\` in the MCP server's environment; without it, it fails with \`PASSPHRASE_REQUIRED\` and changes nothing. It is a secret: never ask for it in chat or echo it. Wallets an earlier mn wrote in plain text still work, with a warning, until the user runs \`midnight wallet protect\` in their own terminal, which encrypts every wallet and account in one step.`,
+Every secret mn keeps (each wallet's seed and mnemonic, each account's owner key, records and private state) is encrypted at rest under the user's one passphrase. A tool that needs one (a transfer, a grant command, anything that signs or reads a seed) reads the passphrase from the MCP server's environment: \`MN_PASSPHRASE\`, \`MN_PASSPHRASE_FILE\` (a file only the user can read) or \`MN_PASSPHRASE_COMMAND\` (a command that prints it, such as a keychain lookup); without one, it fails with \`PASSPHRASE_REQUIRED\` and changes nothing. It is a secret: never ask for it in chat or echo it. Wallets an earlier mn wrote in plain text still work, with a warning, until the user runs \`midnight wallet protect\` in their own terminal, which encrypts every wallet and account in one step.`,
     },
     {
       text: 'skill-full',

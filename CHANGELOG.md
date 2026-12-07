@@ -4,6 +4,11 @@ All notable changes to midnight-wallet-cli will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **`MN_PASSPHRASE_FILE` and `MN_PASSPHRASE_COMMAND`: mn's passphrase without it sitting in the environment.** `MN_PASSPHRASE_FILE` names a file holding it, which must be its owner's alone (a Docker or Kubernetes secret; a file other users can read is refused, naming `chmod 600`). `MN_PASSPHRASE_COMMAND` is a command that prints it, run once per run with no standard input: `security find-generic-password -w -s mn` on macOS, `pass show mn`, `op read ...`. An MCP server's config can then name the command and hold no passphrase. Set one of `MN_PASSPHRASE`, `MN_PASSPHRASE_FILE` and `MN_PASSPHRASE_COMMAND`: two are refused. A command that fails is refused with its exit status and first error line; what a file or command gives is never shown.
+  - **Library:** the host's `Settings` gain `passphraseFile` and `passphraseCommand`; cli-core exports `PASSPHRASE_FILE_ENV` and `PASSPHRASE_COMMAND_ENV`.
+
 ### Changed
 
 - **A secret is never taken from the command line or from an agent.** `--seed` (`wallet generate`, `generate`, `balance`, `address`, `dust export`), `--mnemonic` (`wallet generate`, `generate`) and `contract --secret-key` take `-`: the secret is asked at the terminal with nothing echoed, or read from the standard input when there is no terminal (`mn wallet generate alice --seed - < seed.hex`). A secret given as the flag's value is refused (`INVALID_ARGS`) before anything runs: there `ps` showed it to other users and the shell kept it in its history. `--secret-key legacy` and `MN_SEED` work as before, and `contract --secret-key-file` is unchanged; the warning for a secret key on the command line is gone, since one can no longer be given. Without a terminal the standard input holds one input, so `--secret-key -` with `--args -` is refused there; at a terminal the secret is asked and `--args -` reads the standard input.

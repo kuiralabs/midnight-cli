@@ -1063,10 +1063,14 @@ export interface SdkWarningCalls {
 }
 export declare function withCallSdkWarnings<T>(calls: SdkWarningCalls, given: CallSdkWarnings | undefined, work: (warnings: CallSdkWarnings) => Promise<T>): Promise<T>;
 export declare const PASSPHRASE_ENV = "MN_PASSPHRASE";
+export declare const PASSPHRASE_FILE_ENV = "MN_PASSPHRASE_FILE";
+export declare const PASSPHRASE_COMMAND_ENV = "MN_PASSPHRASE_COMMAND";
 export declare const DUST_SYNC_BIN_ENV = "MN_DUST_SYNC_BIN";
 export declare const DISABLE_NATIVE_DUST_ENV = "MN_DISABLE_NATIVE_DUST";
 export interface Settings {
     passphrase: string | undefined;
+    passphraseFile: string | undefined;
+    passphraseCommand: string | undefined;
     seed: string | undefined;
     isLocalDetectOff: boolean;
     dustSyncBin: string | undefined;
@@ -1210,15 +1214,15 @@ export declare const coreCodes: readonly [
         readonly code: "WRONG_PASSPHRASE";
         readonly exitCode: 2;
         readonly order: 220;
-        readonly summary: "`MN_PASSPHRASE` is not the passphrase mn's secrets were encrypted with, or a sealed file was changed.";
-        readonly recovery: "Ask the user to correct `MN_PASSPHRASE` in the MCP server's environment. Nothing was changed.";
+        readonly summary: "The passphrase given (`MN_PASSPHRASE`, `MN_PASSPHRASE_FILE` or `MN_PASSPHRASE_COMMAND`) is not the one mn's secrets were encrypted with, or a sealed file was changed.";
+        readonly recovery: "Ask the user to correct the passphrase source in the MCP server's environment. Nothing was changed.";
     },
     {
         readonly code: "PASSPHRASE_REQUIRED";
         readonly exitCode: 2;
         readonly order: 230;
-        readonly summary: "A tool needed a secret (a wallet's seed, an account's owner key) and no passphrase could be had: `MN_PASSPHRASE` is unset and there is no terminal to ask at (the MCP server has none).";
-        readonly recovery: "Ask the user to set `MN_PASSPHRASE` in the MCP server's environment and restart it. Never ask them to type the passphrase into the chat.";
+        readonly summary: "A tool needed a secret (a wallet's seed, an account's owner key) and no passphrase could be had: none of `MN_PASSPHRASE`, `MN_PASSPHRASE_FILE` and `MN_PASSPHRASE_COMMAND` is set, and there is no terminal to ask at (the MCP server has none).";
+        readonly recovery: "Ask the user to set one of them in the MCP server's environment and restart it: `MN_PASSPHRASE_COMMAND` (a keychain or password manager) keeps the passphrase out of the config file. Never ask them to type the passphrase into the chat.";
     },
     {
         readonly code: "NETWORK_ERROR";

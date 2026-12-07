@@ -77,7 +77,7 @@ midnight balance
 midnight transfer mn_addr_undeployed1... 100
 ```
 
-The first `wallet generate` asks for mn's passphrase, which encrypts every secret mn keeps (wallet seeds, account owner keys): at least 12 characters. Off a terminal, give it in `MN_PASSPHRASE`.
+The first `wallet generate` asks for mn's passphrase, which encrypts every secret mn keeps (wallet seeds, account owner keys): at least 12 characters. Off a terminal, give it in `MN_PASSPHRASE`, or keep it out of the environment with `MN_PASSPHRASE_FILE` (a file only you can read, such as a Docker or Kubernetes secret) or `MN_PASSPHRASE_COMMAND` (a command that prints it: `security find-generic-password -w -s mn` on macOS, `pass show mn`, `op read op://vault/mn/password`). Set one of the three.
 
 ### Preprod / Preview (testnet)
 
@@ -335,7 +335,7 @@ Add to `~/.codeium/windsurf/mcp_config.json`:
 
 > **Tip:** If you haven't installed globally, use `"command": "npx"` with `"args": ["-y", "midnight-wallet-cli@latest", "--mcp"]` instead.
 
-> **Passphrase:** mn keeps every secret (wallet seeds, account owner keys) encrypted under one passphrase, which the MCP server cannot ask for. Give it the passphrase in its environment, `"env": { "MN_PASSPHRASE": "<your passphrase>" }`, to let it sign; without it, tools that need a secret are refused and change nothing. The passphrase then sits in that config file, so keep the file readable by you alone. Set the passphrase first in a terminal with `midnight wallet protect`.
+> **Passphrase:** mn keeps every secret (wallet seeds, account owner keys) encrypted under one passphrase, which the MCP server cannot ask for. Give it a way to read the passphrase, to let it sign; without one, tools that need a secret are refused and change nothing. Best is a command that prints it from your keychain or password manager, so the passphrase is in no file: `"env": { "MN_PASSPHRASE_COMMAND": "security find-generic-password -w -s mn" }` (macOS; store it once with `security add-generic-password -s mn -a mn -w`). `MN_PASSPHRASE_FILE` names a file only you can read, and `"MN_PASSPHRASE": "<your passphrase>"` puts it in the config file itself, which you then keep readable by you alone. Set the passphrase first in a terminal with `midnight wallet protect`.
 
 ### Available MCP Tools
 

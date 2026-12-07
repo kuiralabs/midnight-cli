@@ -84,7 +84,7 @@ export const ERROR_CODES = {
   OFFER_COINS_IN_USE: 'OFFER_COINS_IN_USE',
   /** mn's passphrase was wrong, or a sealed secret was changed. Recovery: run it again with the passphrase mn was protected with. */
   WRONG_PASSPHRASE: 'WRONG_PASSPHRASE',
-  /** A secret was needed and no passphrase could be had. Recovery: set MN_PASSPHRASE, or run at a terminal. */
+  /** A secret was needed and no passphrase could be had. Recovery: set MN_PASSPHRASE, MN_PASSPHRASE_FILE or MN_PASSPHRASE_COMMAND, or run at a terminal. */
   PASSPHRASE_REQUIRED: 'PASSPHRASE_REQUIRED',
   /** The host gave mn no place to keep its state. Recovery: give the host its paths. */
   NO_STATE_ROOT: 'NO_STATE_ROOT',

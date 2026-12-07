@@ -10,6 +10,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { ensureOwnerOnlyDir, FILE_MODE, throwIfCancelled, UsageError, isSealedSecret, openSecret, sealSecret, type Prompter, defineHostSlot, type Host, PASSPHRASE_ENV, WrongPassphraseError } from '@kuiralabs/midnight-cli-core';
 import { getDefaultWalletPath, getWalletsDir } from './wallet-paths.ts';
+import { configuredPassphrase } from './passphrase-source.ts';
 
 /** The variable a non-interactive run sets the passphrase in (named in settings.ts). */
 export { PASSPHRASE_ENV };
@@ -24,7 +25,7 @@ export class NoPassphraseError extends UsageError {
   readonly code = 'PASSPHRASE_REQUIRED';
 
   constructor() {
-    super(`This needs mn's passphrase. Set ${PASSPHRASE_ENV}, or run it at a terminal to be asked for it.`);
+    super(`This needs mn's passphrase. Set ${PASSPHRASE_ENV}, MN_PASSPHRASE_FILE (a file only you can read) or MN_PASSPHRASE_COMMAND (a command that prints it), or run it at a terminal to be asked for it.`);
     this.name = 'NoPassphraseError';
     Object.setPrototypeOf(this, NoPassphraseError.prototype);
   }
@@ -126,9 +127,21 @@ export const MIN_PASSPHRASE_LENGTH = 12;
 /** What a passphrase is had through: the host's settings (MN_PASSPHRASE), its prompter, and its record of the passphrases it has unlocked. */
 export type PassphraseHost = Pick<Host, 'settings' | 'prompter' | 'slot'>;
 
-/** `source`, reading MN_PASSPHRASE from the host's settings unless it gives an environment of its own. */
+// The passphrase each host's settings give (passphrase-source.ts), by the settings that gave it: a command runs once per run.
+const CONFIGURED = defineHostSlot('passphrase.configured', () => new Map<string, string | undefined>());
+
+/** The passphrase the host's settings give: MN_PASSPHRASE, MN_PASSPHRASE_FILE or MN_PASSPHRASE_COMMAND. */
+function hostPassphrase(host: PassphraseHost): string | undefined {
+  const settings = host.settings();
+  const key = JSON.stringify([settings.passphrase, settings.passphraseFile, settings.passphraseCommand]);
+  const configured = host.slot(CONFIGURED);
+  if (!configured.has(key)) configured.set(key, configuredPassphrase(settings));
+  return configured.get(key);
+}
+
+/** `source`, reading the passphrase from the host's settings unless it gives an environment of its own. */
 const withHostPassphrase = (host: PassphraseHost, source: PassphraseSource): PassphraseSource =>
-  source.env !== undefined ? source : { ...source, env: { [PASSPHRASE_ENV]: host.settings().passphrase } };
+  source.env !== undefined ? source : { ...source, env: { [PASSPHRASE_ENV]: hostPassphrase(host) } };
 
 // The passphrase each host has unlocked, by state root: one prompt per run.
 const UNLOCKED = defineHostSlot('passphrase.unlocked', () => new Map<string, string>());

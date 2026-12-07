@@ -35,7 +35,7 @@ describe('the shell\'s error codes', () => {
     expect(JSON.parse(run.stdout)).toStrictEqual({
       error: true,
       code: 'PASSPHRASE_REQUIRED',
-      message: "This needs mn's passphrase. Set MN_PASSPHRASE, or run it at a terminal to be asked for it.",
+      message: "This needs mn's passphrase. Set MN_PASSPHRASE, MN_PASSPHRASE_FILE (a file only you can read) or MN_PASSPHRASE_COMMAND (a command that prints it), or run it at a terminal to be asked for it.",
       exitCode: 2,
     });
     // Refused before it wrote anything: no wallet.

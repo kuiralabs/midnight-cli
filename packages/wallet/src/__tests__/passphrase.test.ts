@@ -8,7 +8,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { WrongPassphraseError, FILE_MODE, createHost, sealSecret } from '@kuiralabs/midnight-cli-core';
+import { WrongPassphraseError, FILE_MODE, createHost, sealSecret, settingsFromEnvironment } from '@kuiralabs/midnight-cli-core';
 import { createTerminalPrompter } from '@kuiralabs/midnight-cli-core/ui';
 import {
   NoPassphraseError,
@@ -86,6 +86,19 @@ describe('the one passphrase', () => {
   it('unlocks with the passphrase it was set with', async () => {
     establishPassphrase(stateRootIn(home), PASSPHRASE);
     expect(await unlockPassphrase(host, stateRootIn(home), { env: { [PASSPHRASE_ENV]: PASSPHRASE } })).toBe(PASSPHRASE);
+  });
+
+  it.skipIf(process.platform === 'win32')('unlocks with a passphrase file or command the host\'s settings name, running the command once per run', async () => {
+    establishPassphrase(stateRootIn(home), PASSPHRASE);
+    const file = path.join(home, 'passphrase.txt');
+    fs.writeFileSync(file, `${PASSPHRASE}\n`, { mode: 0o600 });
+    const fromFile = createHost({ settings: { ...settingsFromEnvironment({}), passphraseFile: file } });
+    expect(await unlockPassphrase(fromFile, stateRootIn(home))).toBe(PASSPHRASE);
+    const counter = path.join(home, 'runs');
+    const fromCommand = createHost({ settings: { ...settingsFromEnvironment({}), passphraseCommand: `echo x >> ${counter}; printf '%s' '${PASSPHRASE}'` } });
+    expect(await unlockPassphrase(fromCommand, stateRootIn(home))).toBe(PASSPHRASE);
+    expect(await passphraseForNewSecret(fromCommand, stateRootIn(home))).toBe(PASSPHRASE);
+    expect(fs.readFileSync(counter, 'utf8')).toBe('x\n');
   });
 
   it('refuses any other passphrase once set', async () => {

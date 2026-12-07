@@ -6,6 +6,8 @@
 
 /** The environment variables that become settings: their names, in one place. */
 export const PASSPHRASE_ENV = 'MN_PASSPHRASE';
+export const PASSPHRASE_FILE_ENV = 'MN_PASSPHRASE_FILE';
+export const PASSPHRASE_COMMAND_ENV = 'MN_PASSPHRASE_COMMAND';
 export const SEED_ENV = 'MN_SEED';
 export const NO_LOCAL_DETECT_ENV = 'MN_NO_LOCAL_DETECT';
 export const DUST_SYNC_BIN_ENV = 'MN_DUST_SYNC_BIN';
@@ -19,6 +21,10 @@ export const ACCOUNT_ARTIFACTS_ENV = 'MN_ACCOUNT_ARTIFACTS';
 export interface Settings {
   /** MN_PASSPHRASE: mn's passphrase, for a run with no terminal to ask at. */
   passphrase: string | undefined;
+  /** MN_PASSPHRASE_FILE: a file only its owner can read, holding mn's passphrase (a Docker or Kubernetes secret). */
+  passphraseFile: string | undefined;
+  /** MN_PASSPHRASE_COMMAND: a command that prints mn's passphrase (a keychain, pass, a password manager's CLI). */
+  passphraseCommand: string | undefined;
   /** MN_SEED: a seed for the commands that take --seed. */
   seed: string | undefined;
   /** MN_NO_LOCAL_DETECT=1: don't look for a local stack in Docker. */
@@ -40,6 +46,8 @@ export interface Settings {
 export function settingsFromEnvironment(env: Record<string, string | undefined>): Settings {
   return {
     passphrase: env[PASSPHRASE_ENV],
+    passphraseFile: env[PASSPHRASE_FILE_ENV],
+    passphraseCommand: env[PASSPHRASE_COMMAND_ENV],
     seed: env[SEED_ENV],
     isLocalDetectOff: env[NO_LOCAL_DETECT_ENV] === '1',
     dustSyncBin: env[DUST_SYNC_BIN_ENV],

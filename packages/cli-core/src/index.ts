@@ -122,7 +122,7 @@ export {
   type CallSdkWarnings, createSdkWarningRouter, sdkTransientWarning, type SdkWarningCalls,
   withCallSdkWarnings
 } from './lib/sdk-warnings.ts';
-export { PASSPHRASE_ENV, DUST_SYNC_BIN_ENV, DISABLE_NATIVE_DUST_ENV, type Settings, settingsFromEnvironment } from './lib/settings.ts';
+export { PASSPHRASE_ENV, PASSPHRASE_FILE_ENV, PASSPHRASE_COMMAND_ENV, DUST_SYNC_BIN_ENV, DISABLE_NATIVE_DUST_ENV, type Settings, settingsFromEnvironment } from './lib/settings.ts';
 export { shieldedDisabledReason, shieldedSyncEnabled } from './lib/shielded-policy.ts';
 export { type ContractKeys, contractKeysFromSeed } from './lib/contract-keys.ts';
 export { sleep, untilCancelled } from './lib/sleep.ts';
