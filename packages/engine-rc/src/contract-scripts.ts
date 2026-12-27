@@ -19,15 +19,15 @@ import { type NetworkConfig, PRICE_TRANSACTION_METHOD, WAIT_LINE_EVERY_MS } from
  * A test keeps this list in step with the scripts' imports.
  */
 export const SCRIPT_PACKAGES = [
-  '@midnight-ntwrk/compact-js',
+  '@midnightntwrk/compact-js',
   '@midnight-ntwrk/compact-runtime',
-  '@midnight-ntwrk/midnight-js-contracts',
-  '@midnight-ntwrk/midnight-js-http-client-proof-provider',
-  '@midnight-ntwrk/midnight-js-indexer-public-data-provider',
-  '@midnight-ntwrk/midnight-js-level-private-state-provider',
-  '@midnight-ntwrk/midnight-js-node-zk-config-provider',
-  '@midnight-ntwrk/midnight-js-types',
-  '@midnight-ntwrk/midnight-js-utils',
+  '@midnightntwrk/midnight-js-contracts',
+  '@midnightntwrk/midnight-js-http-client-proof-provider',
+  '@midnightntwrk/midnight-js-indexer-public-data-provider',
+  '@midnightntwrk/midnight-js-level-private-state-provider',
+  '@midnightntwrk/midnight-js-node-zk-config-provider',
+  '@midnightntwrk/midnight-js-types',
+  '@midnightntwrk/midnight-js-utils',
   '@midnightntwrk/ledger-v9',
   'ws',
 ] as const;
@@ -76,13 +76,13 @@ function installedFolder(name: string, dir: string): string | null {
  * those fragments so a test can evaluate a fragment with the same bindings.
  */
 export const PROVIDER_IMPORTS = `
-import { createLedger9WalletProvider, createLedger9MidnightProvider } from '@midnight-ntwrk/midnight-js-types';
+import { createLedger9WalletProvider, createLedger9MidnightProvider } from '@midnightntwrk/midnight-js-types';
 import { Transaction, ZswapOutput } from '@midnightntwrk/ledger-v9';
-import { toHex, fromHex } from '@midnight-ntwrk/midnight-js-utils';
-import { NodeZkConfigProvider } from '@midnight-ntwrk/midnight-js-node-zk-config-provider';
-import { httpClientProofProvider } from '@midnight-ntwrk/midnight-js-http-client-proof-provider';
-import { indexerPublicDataProvider } from '@midnight-ntwrk/midnight-js-indexer-public-data-provider';
-import { levelPrivateStateProvider } from '@midnight-ntwrk/midnight-js-level-private-state-provider';
+import { toHex, fromHex } from '@midnightntwrk/midnight-js-utils';
+import { NodeZkConfigProvider } from '@midnightntwrk/midnight-js-node-zk-config-provider';
+import { httpClientProofProvider } from '@midnightntwrk/midnight-js-http-client-proof-provider';
+import { indexerPublicDataProvider } from '@midnightntwrk/midnight-js-indexer-public-data-provider';
+import { levelPrivateStateProvider } from '@midnightntwrk/midnight-js-level-private-state-provider';
 import * as mnFs from 'node:fs';
 import * as mnPath from 'node:path';
 `;
@@ -120,7 +120,7 @@ function contractSetupCode(contractName: string, managedDir: string, parts: Scri
   return `
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
-import { CompiledContract } from '@midnight-ntwrk/compact-js';
+import { CompiledContract } from '@midnightntwrk/compact-js';
 
 const MANAGED_DIR = ${JSON.stringify(managedDir)};
 
@@ -391,7 +391,7 @@ ${PROVIDER_IMPORTS}
 ${walletProviderCode()}
 ${providerSetupCode(opts.networkConfig, privateStateKey, parts)}
 
-import { deployContract } from '@midnight-ntwrk/midnight-js-contracts';
+import { deployContract } from '@midnightntwrk/midnight-js-contracts';
 
 const constructorArgs = contractArgs;
 process.stderr.write('Deploying contract' + (constructorArgs.length ? ' with ' + constructorArgs.length + ' constructor arg(s)...' : '...') + '\\n');
@@ -429,7 +429,7 @@ ${PROVIDER_IMPORTS}
 ${walletProviderCode()}
 ${providerSetupCode(opts.networkConfig, privateStateKey, parts, opts.contractAddress)}
 
-import { findDeployedContract } from '@midnight-ntwrk/midnight-js-contracts';
+import { findDeployedContract } from '@midnightntwrk/midnight-js-contracts';
 
 process.stderr.write('Finding deployed contract...\\n');
 // The call starts from the private state the contract's store holds (what the
@@ -465,7 +465,7 @@ export function generateStateScript(opts: StateScript, parts: ScriptParts): stri
   return `${parts.prelude}
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
-import { indexerPublicDataProvider } from '@midnight-ntwrk/midnight-js-indexer-public-data-provider';
+import { indexerPublicDataProvider } from '@midnightntwrk/midnight-js-indexer-public-data-provider';
 import { ContractState } from '@midnight-ntwrk/compact-runtime';
 
 const MANAGED_DIR = ${JSON.stringify(opts.managedDir)};

@@ -70,7 +70,7 @@ describe('--args - from a real standard input', () => {
     const compiler = join(dir, 'managed', 'counter', 'compiler');
     mkdirSync(compiler, { recursive: true });
     writeFileSync(join(compiler, 'contract-info.json'), JSON.stringify({
-      'compiler-version': '0.36.0', 'language-version': '0.28.0', 'runtime-version': '0.21.0',
+      'compiler-version': '0.37.0', 'language-version': '0.29.0', 'runtime-version': '0.22.0',
       circuits: [{ name: 'add', pure: false, proof: true, arguments: [{ name: 'x', type: { 'type-name': 'Uint', maxval: 255 } }, { name: 'y', type: { 'type-name': 'Uint', maxval: 255 } }], 'result-type': { 'type-name': 'Tuple', types: [] } }],
       witnesses: [],
     }));

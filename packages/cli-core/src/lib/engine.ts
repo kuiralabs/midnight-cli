@@ -18,7 +18,7 @@ import type { Spinner } from '../ui/spinner.ts';
 import type { Host } from './host.ts';
 import type { DustBalanceSource } from './dust-wait.ts';
 
-/** The SDK set mn runs on: the ledger-9 set (wallet SDK 2.0.0, ledger-v9 1.0.0, midnight-js 5.0.0), named `rc` from when it was built on the SDK's release candidates. */
+/** The SDK set mn runs on: the ledger-9 set (wallet SDK 2.0.0, ledger-v9 1.0.2, midnight-js 6.0.0), named `rc` from when it was built on the SDK's release candidates. */
 export type SdkSet = 'rc';
 
 /** A wallet's keys and addresses, derived from its seed. Every set derives the same ones. */
@@ -173,7 +173,7 @@ export interface EngineContractScripts {
   packageFolder(name: string): string | null;
   /** The compact runtime this engine runs contracts on. */
   readonly compactRuntimeVersion: string;
-  /** The compiler whose contracts that runtime runs, as a person would ask for it: `compactc 0.36`. */
+  /** The compiler whose contracts that runtime runs, as a person would ask for it: `compactc 0.37`. */
   readonly compiler: string;
   /** Whether this engine's compact runtime runs a contract compiled for `runtimeVersion` (the runtime's own rule). */
   acceptsRuntime(runtimeVersion: string): boolean;

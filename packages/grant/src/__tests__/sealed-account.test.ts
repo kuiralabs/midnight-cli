@@ -15,7 +15,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { freshOwnerDevice } from '@kuiralabs/midnight-account-chain/owner';
-import { validatePassword } from '@midnight-ntwrk/midnight-js-utils';
+import { validatePassword } from '@midnightntwrk/midnight-js-utils';
 import {
   contractAddressOnRecord,
   createAccountKey,

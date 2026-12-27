@@ -8,10 +8,10 @@ publish = false
 # @midnightntwrk/ledger-v9: the Dust state it writes is the one mn deserializes,
 # so the two serializations have to match byte for byte.
 [dependencies]
-midnight-ledger = { package = "midnight-ledger-v9", version = "=1.0.0" }
-midnight-storage = "=2.0.4"
-midnight-base-crypto = "=1.1.0"
-midnight-serialize = "=1.2.0"
+midnight-ledger = { package = "midnight-ledger-v9", version = "=1.0.2" }
+midnight-storage = "=3.1.0"
+midnight-base-crypto = "=1.1.1"
+midnight-serialize = "=1.2.1"
 hex = "0.4"
 tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
 # base-crypto pulls reqwest with rustls on aws-lc-rs while ureq and tungstenite

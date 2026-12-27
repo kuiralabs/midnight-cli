@@ -21,7 +21,7 @@ const ADDRESS = 'ab'.repeat(32);
 const WHAT = `Contract ${ADDRESS}'s private state`;
 const require = createRequire(import.meta.url);
 /** midnight-js's level provider, and the LevelDB binding it opens folders with, as the scripts load them. */
-const PROVIDER = require.resolve('@midnight-ntwrk/midnight-js-level-private-state-provider');
+const PROVIDER = require.resolve('@midnightntwrk/midnight-js-level-private-state-provider');
 const LEVEL = createRequire(PROVIDER).resolve('level');
 const NO_PACKAGES = { packages: [], packageFolder: () => null, set: 'rc' };
 const LOCK_DEPS = { fs, join: path.join, isAlive: processIsAlive, now: () => Date.now(), sleep };

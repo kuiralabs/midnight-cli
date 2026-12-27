@@ -30,7 +30,7 @@ import { constructorParametersOf } from './constructor-parameters.ts';
 import { namingProofServer, PROVING_FAILURE_FN, provingFailureFromWire, type ProvingFailure } from './proving-failure.ts';
 
 // The generated deploy/call script imports SDK packages by bare specifier
-// (`@midnight-ntwrk/midnight-js-contracts`, `ws`, etc.); without help, Node
+// (`@midnightntwrk/midnight-js-contracts`, `ws`, etc.); without help, Node
 // resolves those against the user's project, which usually doesn't have them.
 // NODE_PATH is honored only by CommonJS resolution, not ESM, so each package
 // the script needs is linked by name into the dApp's node_modules instead, and

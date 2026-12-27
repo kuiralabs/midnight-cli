@@ -83,7 +83,7 @@ export function buildManual(): string {
   out.push(`    server ships with the package.`);
   out.push('');
   out.push(`    ${bold('Ledger 9.')} mainnet, preprod and preview run ledger 9, and so does`);
-  out.push(`    the stack mn localnet up starts. Contracts are compiled with Compact 0.36.`);
+  out.push(`    the stack mn localnet up starts. Contracts are compiled with Compact 0.37.`);
   out.push('');
   out.push(`${bold('INSTALLATION')}`);
   out.push(`    ${dim('$')} ${dim('npm install -g midnight-wallet-cli')}`);

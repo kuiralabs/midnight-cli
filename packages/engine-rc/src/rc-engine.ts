@@ -1,5 +1,5 @@
-// The engine for the ledger-9 SDK set as mn pins it: wallet SDK 2.0.0,
-// ledger-v9 1.0.0, midnight-js 5.0.0 and compact-runtime 0.21.0. Its set is
+// The engine for the ledger-9 SDK set as mn pins it: wallet SDK 2.0.1,
+// ledger-v9 1.0.2, midnight-js 6.0.0 and compact-runtime 0.22.0. Its set is
 // still named `rc`, from when it was built on the SDK's release candidates.
 
 import { readFileSync } from 'node:fs';
@@ -9,7 +9,7 @@ import { type Engine, type EngineHost, assertOneSdkCopy } from '@kuiralabs/midni
 import type { RcEngineOptions } from './index.ts';
 import * as ledger from '@midnightntwrk/ledger-v9';
 import { checkRuntimeVersion, versionString as compactRuntimeVersion } from '@midnight-ntwrk/compact-runtime';
-import { validatePassword } from '@midnight-ntwrk/midnight-js-utils';
+import { validatePassword } from '@midnightntwrk/midnight-js-utils';
 import { blockLimitsOf, maxPriceAdjustmentOf } from './ledger-parameters.ts';
 import { rawContractState } from './contract-providers.ts';
 import { assertAddress } from './addresses.ts';
@@ -82,8 +82,8 @@ const SHARED: Omit<Engine, 'wallet'> = {
       packages: SCRIPT_PACKAGES,
       packageFolder,
       compactRuntimeVersion,
-      // The compiler release whose contracts compact-runtime 0.21 runs (compactc 0.36.0 writes runtime-version 0.21.0).
-      compiler: 'compactc 0.36',
+      // The compiler release whose contracts compact-runtime 0.22 runs (compactc 0.37.0 writes runtime-version 0.22.0).
+      compiler: 'compactc 0.37',
       acceptsRuntime(runtimeVersion) {
         try {
           checkRuntimeVersion(runtimeVersion);

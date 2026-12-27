@@ -8,14 +8,14 @@ import { join } from 'path';
 import { LOCALNET_DIR_NAME, DIR_MODE, CancelledError, CANCELLED_MESSAGE, PROOF_SERVER_IMAGE, throwIfCancelled, type ExecRunner, sleep } from '@kuiralabs/midnight-cli-core';
 
 // Version tag — bump when compose content changes so stale files get overwritten
-export const COMPOSE_VERSION = '4.0.0';
+export const COMPOSE_VERSION = '5.0.0';
 
-// Docker image versions: the newest public ledger-9 images, the ones the
-// midnight-examples ledger-9 compatibility matrix runs its local network on.
-// The node and indexer are pre-releases of the 2.1 and 4.4 lines. The proof
-// server's image is core's, the one hosted-network users run too.
-const NODE_IMAGE = 'midnightntwrk/midnight-node:2.1.0-rc.4';
-const INDEXER_IMAGE = 'midnightntwrk/indexer-standalone:4.4.0-rc.6';
+// Docker image versions: the node preprod and mainnet run (Midnight's
+// compatibility matrix of 4 December 2026), with the indexer that node's
+// release notes require for it (4.4.200; the matrix still lists 4.4.101). The
+// proof server's image is core's, the one hosted-network users run too.
+const NODE_IMAGE = 'midnightntwrk/midnight-node:2.1.300';
+const INDEXER_IMAGE = 'midnightntwrk/indexer-standalone:4.4.200';
 
 // Built when used, under the state root the call gives; never when this module loads.
 const localnetDir = (root: string): string => join(root, LOCALNET_DIR_NAME);

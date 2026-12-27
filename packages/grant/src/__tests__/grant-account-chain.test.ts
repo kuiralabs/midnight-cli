@@ -45,16 +45,13 @@ describe('the account package on a local network', () => {
     expect(copyOf(chain.contract.ACCOUNT_BUILD)).toBe(resolvedPackageFolder(ENGINE_DIR, ACCOUNT_PACKAGE));
   });
 
-  it('resolves its compact runtime to the rc engine\'s, and runs the build with the caller pin', async () => {
+  it('resolves its compact runtime to the rc engine\'s, and runs the one build', async () => {
     const engine = await host.engines.for('undeployed');
-    const { contract, owner } = await accountChainFor(host.engines, 'undeployed');
+    const { contract } = await accountChainFor(host.engines, 'undeployed');
     const runtime = resolvedPackageFolder(copyOf(contract.ACCOUNT_BUILD), '@midnight-ntwrk/compact-runtime')!;
     expect(JSON.parse(fs.readFileSync(path.join(runtime, 'package.json'), 'utf8')).version).toBe(engine.contracts.scripts.compactRuntimeVersion);
-    expect(engine.contracts.scripts.compactRuntimeVersion).toBe('0.21.0');
-    expect(contract.ACCOUNT_BUILD_NAME).toBe('Account');
+    expect(engine.contracts.scripts.compactRuntimeVersion).toBe('0.22.0');
     expect(path.basename(contract.ACCOUNT_BUILD)).toBe('Account');
-    expect(contract.supportsCallerPin()).toBe(true);
-    expect(owner.supportsCallerPin()).toBe(true);
   });
 
   it('prepares an issue of a request that pins its calling contract, shown or confirmed', async () => {

@@ -88,7 +88,7 @@ export async function protectAccount(dir: string, network: string, passphrase: s
   const password = sealedPrivateStatePassword(dir, key, engine.contracts.acceptsPrivateStatePassword);
   const location = privateStateLocationOf(dir, () => LEGACY_STORE_PASSWORD);
   if (record !== undefined && fs.existsSync(location.database)) {
-    await owner.changePrivateStatePassword({ getCoinPublicKey: () => coinPublicKey }, record.contractAddress, location, () => password);
+    await owner.changePrivateStatePassword({ getCoinPublicKey: () => coinPublicKey }, location, () => password);
   }
 
   // 4

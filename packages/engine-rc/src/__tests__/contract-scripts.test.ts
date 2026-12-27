@@ -22,13 +22,13 @@ import {
   LedgerTransaction,
   type WalletProvider,
   type MidnightProvider,
-} from '@midnight-ntwrk/midnight-js-types';
-import { toHex, fromHex } from '@midnight-ntwrk/midnight-js-utils';
-import { CURRENT_LEDGER_ERA } from '@midnight-ntwrk/midnight-js-protocol/version';
-import { NodeZkConfigProvider } from '@midnight-ntwrk/midnight-js-node-zk-config-provider';
-import { httpClientProofProvider } from '@midnight-ntwrk/midnight-js-http-client-proof-provider';
-import { indexerPublicDataProvider } from '@midnight-ntwrk/midnight-js-indexer-public-data-provider';
-import { levelPrivateStateProvider } from '@midnight-ntwrk/midnight-js-level-private-state-provider';
+} from '@midnightntwrk/midnight-js-types';
+import { toHex, fromHex } from '@midnightntwrk/midnight-js-utils';
+import { CURRENT_LEDGER_ERA } from '@midnightntwrk/midnight-js-protocol/version';
+import { NodeZkConfigProvider } from '@midnightntwrk/midnight-js-node-zk-config-provider';
+import { httpClientProofProvider } from '@midnightntwrk/midnight-js-http-client-proof-provider';
+import { indexerPublicDataProvider } from '@midnightntwrk/midnight-js-indexer-public-data-provider';
+import { levelPrivateStateProvider } from '@midnightntwrk/midnight-js-level-private-state-provider';
 import { PROVIDER_IMPORTS, generateCallScript, generateDeployScript, pricingProofProviderCode, providerSetupCode as providerSetupCodeFor, walletProviderCode } from '../contract-scripts.ts';
 
 /** The script parts, as plain values: the fragments under test read only the indexer's environment variable names. */

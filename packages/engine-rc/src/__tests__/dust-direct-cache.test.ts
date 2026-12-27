@@ -6,7 +6,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import * as ledger from '@midnightntwrk/ledger-v9';
-import * as ledgerV8 from '@midnight-ntwrk/ledger-v8';
+import * as ledgerV8 from '@midnightntwrk/ledger-v8';
 
 import { loadDustCache, saveDustCache, dustPublicKeyHex } from '../dust-direct-cache.ts';
 import { emptyDustLedgerState, type DustLedgerState } from '../dust-ledger-state.ts';

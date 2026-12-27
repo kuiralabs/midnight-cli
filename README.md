@@ -15,7 +15,7 @@ Built for two audiences: **beginners** starting their first Midnight project (a 
 > [!IMPORTANT]
 > **0.6.0 is ledger-9 only.** Mainnet, preprod and preview all run ledger 9, and 0.5.x no longer works on any of them: upgrade to 0.6.0. It is built on wallet-sdk 2.0.0, ledger-v9 1.0.0, midnight-js 5.0.0 and compact-runtime 0.21.0, so recompile your contracts with Compact 0.36 (language 0.28). A local stack still on ledger 8 is refused up front (`UNSUPPORTED_LEDGER`).
 >
-> `midnight localnet up` starts a ledger-9 stack (node 2.1.0-rc.4, indexer 4.4.0-rc.6, proof server 9.0.0). To use another ledger-9 stack instead: on the default ports (node 9944, indexer 8088, proof server 6300) `--network undeployed` reaches it with no configuration. On other ports pass `--node`, `--indexer-ws` and `--proof-server` per command, or save them once with `midnight config set node <url>`, `midnight config set indexer-ws <url>` and `midnight config set proof-server <url>`.
+> `midnight localnet up` starts a ledger-9 stack (node 2.1.300, indexer 4.4.200, proof server 9.0.2). To use another ledger-9 stack instead: on the default ports (node 9944, indexer 8088, proof server 6300) `--network undeployed` reaches it with no configuration. On other ports pass `--node`, `--indexer-ws` and `--proof-server` per command, or save them once with `midnight config set node <url>`, `midnight config set indexer-ws <url>` and `midnight config set proof-server <url>`.
 
 ## Install
 
@@ -85,7 +85,7 @@ Preprod and preview run ledger 9. mn proves every transaction on your machine, s
 
 ```bash
 # 0. Start a local proof server (in another terminal; it needs Docker)
-docker run -p 6300:6300 midnightntwrk/proof-server:9.0.0 midnight-proof-server -v
+docker run -p 6300:6300 midnightntwrk/proof-server:9.0.2 midnight-proof-server -v
 
 # 1. Create a wallet and set the network
 midnight wallet generate alice
@@ -168,7 +168,7 @@ midnight config set blockfrost-project-id <project id>   # or: export BLOCKFROST
 mn proves every transaction with a proof server on your own machine, on every network; its default is `http://localhost:6300`. On `undeployed`, `midnight localnet up` starts one. On preview, preprod and mainnet, run one yourself (it needs Docker, and the proof server's version must match the network's ledger):
 
 ```bash
-docker run -p 6300:6300 midnightntwrk/proof-server:9.0.0 midnight-proof-server -v
+docker run -p 6300:6300 midnightntwrk/proof-server:9.0.2 midnight-proof-server -v
 ```
 
 To use a proof server elsewhere, pass `--proof-server <url>` or save it with `midnight config set proof-server <url>` (per network with `--network`). Without one, a write fails with `NETWORK_ERROR` naming the proof server and this command. Reads (balances, contract state) need no proof server.

@@ -14,7 +14,7 @@ export const INDEXER_GRAPHQL_WS_PATH = `/api/${INDEXER_API_VERSION}/graphql/ws`;
 
 // The proof server image mn proves with: the one `midnight localnet up` runs,
 // and the one a hosted network's user starts on their own machine.
-export const PROOF_SERVER_IMAGE = 'midnightntwrk/proof-server:9.0.0';
+export const PROOF_SERVER_IMAGE = 'midnightntwrk/proof-server:9.0.2';
 /** The command that starts a local proof server on its default port. */
 export const PROOF_SERVER_DOCKER_RUN = `docker run -p 6300:6300 ${PROOF_SERVER_IMAGE} midnight-proof-server -v`;
 

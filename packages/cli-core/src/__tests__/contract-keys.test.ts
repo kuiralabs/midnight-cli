@@ -5,7 +5,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { randomBytes } from 'node:crypto';
-import { validatePassword } from '@midnight-ntwrk/midnight-js-utils';
+import { validatePassword } from '@midnightntwrk/midnight-js-utils';
 import { contractKeysFromSeed } from '../lib/contract-keys.ts';
 import { rcKeys } from '../../../../test-support/rc-engine.ts';
 import { getValidNetworkNames, type NetworkName } from '../lib/network.ts';

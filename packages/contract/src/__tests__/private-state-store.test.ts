@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { levelPrivateStateProvider } from '@midnight-ntwrk/midnight-js-level-private-state-provider';
+import { levelPrivateStateProvider } from '@midnightntwrk/midnight-js-level-private-state-provider';
 import { contractKeysFromSeed } from '@kuiralabs/midnight-cli-core';
 import { openPrivateStateStore, type PrivateStateStoreDeps } from '../lib/contract/private-state-store.ts';
 

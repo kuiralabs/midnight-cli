@@ -1,11 +1,11 @@
 // Contract providers — lightweight provider setup for state queries.
 // Deploy/call use the runner (generated scripts in dApp context) which build their own providers.
 
-import { indexerPublicDataProvider } from '@midnight-ntwrk/midnight-js-indexer-public-data-provider';
+import { indexerPublicDataProvider } from '@midnightntwrk/midnight-js-indexer-public-data-provider';
 import type { RawStateValue } from '@kuiralabs/midnight-cli-core/engine';
 import { assertEndpointUsable, ContractStateUnreadableError, stateDecodeFailureOf, type NetworkConfig } from '@kuiralabs/midnight-cli-core';
 import { ContractState } from '@midnightntwrk/ledger-v9';
-import { ContractState as ContractStateV8 } from '@midnight-ntwrk/ledger-v8';
+import { ContractState as ContractStateV8 } from '@midnightntwrk/ledger-v8';
 import { describeRawState } from './raw-state.ts';
 
 /**

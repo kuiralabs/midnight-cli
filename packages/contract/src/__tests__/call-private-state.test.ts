@@ -25,7 +25,7 @@ import { rcEngine } from '../../../../test-support/rc-engine.ts';
 const ADDRESS = 'cd'.repeat(32);
 const ID = 'counterPrivateState';
 const require = createRequire(import.meta.url);
-const PROVIDER = require.resolve('@midnight-ntwrk/midnight-js-level-private-state-provider');
+const PROVIDER = require.resolve('@midnightntwrk/midnight-js-level-private-state-provider');
 const NO_PACKAGES = { packages: [], packageFolder: () => null, set: 'rc' };
 const LOCK_DEPS = { fs, join: path.join, isAlive: processIsAlive, now: () => Date.now(), sleep };
 

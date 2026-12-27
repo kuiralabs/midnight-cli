@@ -9,7 +9,7 @@
 //
 // Pure logic: no I/O.
 
-import * as ledgerV8 from '@midnight-ntwrk/ledger-v8';
+import * as ledgerV8 from '@midnightntwrk/ledger-v8';
 import * as ledgerV9 from '@midnightntwrk/ledger-v9';
 import { dustVariantConfigurations } from '@midnightntwrk/wallet-sdk/dust';
 import { CoreWallet as V2CoreWallet } from '@midnightntwrk/wallet-sdk/dust/v2';

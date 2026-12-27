@@ -78,7 +78,7 @@ describe('a dApp laid out unlike ours', () => {
     return run;
   };
   // A package of the same installed tree that no generated script imports, as a witness might.
-  const WITNESS_ONLY = '@midnight-ntwrk/midnight-js-protocol';
+  const WITNESS_ONLY = '@midnightntwrk/midnight-js-protocol';
 
   it('with no node_modules gets a link to the installed tree, so a witness\'s other imports resolve too, and is left as it was', () => {
     const made = overlayScriptPackages(path.join(dir, 'node_modules'));
@@ -111,9 +111,12 @@ describe('a dApp laid out unlike ours', () => {
 
     const made = overlayScriptPackages(path.join(dir, 'node_modules'));
     expect(made.map((m) => path.relative(dir, m.path))).not.toContain(path.join('node_modules', '@midnight-ntwrk', 'compact-runtime'));
-    expect(fs.lstatSync(path.join(dir, 'node_modules', '@midnight-ntwrk', 'midnight-js-contracts')).isSymbolicLink()).toBe(true);
+    // The rest (midnight-js, compact-js, the ledger) is in the other scope, which the dApp lacks: linked whole.
+    expect(fs.lstatSync(path.join(dir, 'node_modules', '@midnightntwrk')).isSymbolicLink()).toBe(true);
+    expect(fs.existsSync(path.join(dir, 'node_modules', '@midnightntwrk', 'midnight-js-contracts', 'package.json'))).toBe(true);
 
     undoOverlay(made);
+    expect(fs.readdirSync(path.join(dir, 'node_modules')).sort()).toEqual(['@midnight-ntwrk']);
     expect(fs.readdirSync(path.join(dir, 'node_modules', '@midnight-ntwrk'))).toEqual(['compact-runtime']);
     expect(fs.readFileSync(path.join(pinned, 'index.js'), 'utf8')).toBe('export const pinned = true;');
   });

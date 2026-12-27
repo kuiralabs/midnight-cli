@@ -23,8 +23,8 @@ export const contractGuidance: PackageGuidance = {
 
 Run these commands from the root of a dApp project that contains a
 compiled Compact contract (managed/ directory with .js and .d.ts files).
-Compile with Compact 0.36 (language 0.28): mn bundles compact-runtime
-0.21.0, and code compiled for another runtime is rejected at deploy/call.
+Compile with Compact 0.37 (language 0.29): mn bundles compact-runtime
+0.22.0, and code compiled for another runtime is rejected at deploy/call.
 
   Inspect — show circuits, witnesses, types:
     midnight contract inspect [--path <dir>] [--json]
@@ -132,7 +132,7 @@ Compile with Compact 0.36 (language 0.28): mn bundles compact-runtime
       order: 20,
       body: `  # Contract inspection
   midnight contract inspect --json
-  # → {"name":"bboard","compilerVersion":"0.36.0","circuits":[{"name":"post",...}],"witnesses":[...]}
+  # → {"name":"bboard","compilerVersion":"0.37.0","circuits":[{"name":"post",...}],"witnesses":[...]}
 
   # Deploy contract (from dApp root directory)
   midnight contract deploy --json
@@ -189,7 +189,7 @@ Plain strings, booleans, fractional numbers, and \`null\` pass through unchanged
 
 **A fresh coin.** \`{"@coin": {"amount": "3", "token": "NIGHT"}}\` stands for a new shielded coin wherever the circuit takes a \`ShieldedCoinInfo\` (a random nonce, NIGHT's colour or a raw type given as 64 hex, NIGHT when \`token\` is left out, the value in the smallest unit), paid from the wallet's shielded balance. The result's \`freshCoins\` gives its nonce. After the call lands, mn records each coin it gave the contract in the contract's private state under \`mnHeldCoins\` (by nonce, with its Merkle tree index), where a witness that spends a privately held coin reads it.
 
-**Compatibility caveat — runtime version skew.** Contracts must be compiled with Compact 0.36 (language 0.28). The CLI bundles \`@midnight-ntwrk/compact-runtime\` \`0.21.0\`, so contracts have to target runtime \`0.21.0\`. Artifacts built for another runtime (e.g. \`0.16.0\`, from a ledger-8 toolchain) are rejected at deploy/call with a message like \`CompactError: Version mismatch: compiled code expects 0.16.0\`. The fix is to recompile with Compact 0.36 (\`compact compile\`): no network runs ledger 8 any more, so there is no older \`mn\` to fall back to. \`midnight_contract_inspect\` shows the compiled \`runtimeVersion\` so you can flag the mismatch before attempting deploy.
+**Compatibility caveat — runtime version skew.** Contracts must be compiled with Compact 0.37 (language 0.29). The CLI bundles \`@midnight-ntwrk/compact-runtime\` \`0.22.0\`, so contracts have to target runtime \`0.22.0\`. Artifacts built for another runtime (e.g. \`0.16.0\`, from a ledger-8 toolchain) are rejected at deploy/call with a message like \`CompactError: Version mismatch: compiled code expects 0.16.0\`. The fix is to recompile with Compact 0.37 (\`compact update 0.37\`, then \`compact compile\`; a plain \`compact update\` installs a newer compiler whose output this runtime refuses): no network runs ledger 8 any more, so there is no older \`mn\` to fall back to. \`midnight_contract_inspect\` shows the compiled \`runtimeVersion\` so you can flag the mismatch before attempting deploy.
 
 `,
     },

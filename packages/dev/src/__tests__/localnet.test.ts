@@ -90,9 +90,9 @@ describe('COMPOSE_VERSION', () => {
 describe('the ledger-9 stack', () => {
   // The newest public ledger-9 images: what wallet-sdk 2.0 and midnight-js 5 sync with.
   it('runs node 2.1, indexer 4.4 and proof server 9.0', () => {
-    expect(COMPOSE_YAML).toContain("image: 'midnightntwrk/midnight-node:2.1.0-rc.4'");
-    expect(COMPOSE_YAML).toContain("image: 'midnightntwrk/indexer-standalone:4.4.0-rc.6'");
-    expect(COMPOSE_YAML).toContain("image: 'midnightntwrk/proof-server:9.0.0'");
+    expect(COMPOSE_YAML).toContain("image: 'midnightntwrk/midnight-node:2.1.300'");
+    expect(COMPOSE_YAML).toContain("image: 'midnightntwrk/indexer-standalone:4.4.200'");
+    expect(COMPOSE_YAML).toContain("image: 'midnightntwrk/proof-server:9.0.2'");
   });
 
   it('calls the node healthy only once block 1 exists, which the indexer needs at its start', () => {

@@ -15,7 +15,7 @@ import { SCRIPT_PRELUDE, executeScript, namingUnreadableState } from '../lib/con
 
 const ADDRESS = '9f'.repeat(32);
 const require = createRequire(import.meta.url);
-const TYPES = pathToFileURL(require.resolve('@midnight-ntwrk/midnight-js-types')).href;
+const TYPES = pathToFileURL(require.resolve('@midnightntwrk/midnight-js-types')).href;
 const RUNTIME = pathToFileURL(require.resolve('@midnight-ntwrk/compact-runtime')).href;
 const NO_PACKAGES = { packages: [], packageFolder: () => null, set: 'rc' };
 

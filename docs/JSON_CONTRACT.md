@@ -295,9 +295,9 @@ Without `--json`, stdout is `dust=<DUST>` and, when a registration was submitted
 ```jsonc
 {
   "name": "counter",
-  "compilerVersion": "0.36.0",
-  "languageVersion": "0.28.0",
-  "runtimeVersion": "0.21.0",   // must be the compact-runtime mn bundles (0.21.0), or a deploy or call is refused
+  "compilerVersion": "0.37.0",
+  "languageVersion": "0.29.0",
+  "runtimeVersion": "0.22.0",   // must be the compact-runtime mn bundles (0.22.0), or a deploy or call is refused
   "managedDir": "/path/to/managed/counter",
   "siblings": [],            // names of other contracts in the same managed/ dir; empty for single-contract projects
   "circuits": [{ "name": "increment", "pure": false, "proof": true, "arguments": [], "returnType": "void" }],

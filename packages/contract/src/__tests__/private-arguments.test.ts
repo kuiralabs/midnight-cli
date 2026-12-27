@@ -1,6 +1,6 @@
 // Which of a circuit's arguments its proof keeps private, read from its ZK IR:
 // an argument none of whose wires the public transcript takes as it is. The
-// IR here is the shape compactc 0.36 writes (an escrow's lock and withdraw).
+// IR here is the shape compactc 0.37 writes (an escrow's lock and withdraw).
 
 import { describe, expect, it } from 'vitest';
 import { privateArgumentsOf } from '../lib/contract/private-arguments.ts';

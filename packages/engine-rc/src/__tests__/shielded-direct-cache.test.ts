@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, existsSync, writeFileSync, readFileSync, mkdirSync
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import * as ledger from '@midnightntwrk/ledger-v9';
-import * as ledgerV8 from '@midnight-ntwrk/ledger-v8';
+import * as ledgerV8 from '@midnightntwrk/ledger-v8';
 import { shieldedCoinPublicKeyHexFromSeed, loadShieldedCache, saveShieldedCache } from '../shielded-direct-cache.ts';
 import { emptyShieldedLedgerState, type ShieldedLedgerState } from '../shielded-ledger-state.ts';
 import { clearShieldedDirectCache } from '@kuiralabs/midnight-cli-core';

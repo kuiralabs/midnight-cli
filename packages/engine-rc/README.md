@@ -1,6 +1,6 @@
 # @kuiralabs/midnight-engine-rc
 
-The Midnight CLI's engine for the ledger-9 SDK set (wallet SDK 2.0.0, ledger-v9 1.0.0, midnight-js 5.0.0, compact-runtime 0.21.0, compact-js 3.0.0, onchain-runtime-v4 4.0.0): everything the CLI packages do with that SDK set (wallets, the ledger, contracts, readers, the account package) behind core's engine interface. It runs mainnet, preprod, preview and a local network (`undeployed`). The SDK set is still named `rc` in the engine interface and the package name, from when it was built on the SDK's release candidates. Only an engine imports the SDK; the other packages reach it through the engine your host loads.
+The Midnight CLI's engine for the ledger-9 SDK set (wallet SDK 2.0.1, ledger-v9 1.0.2, midnight-js 6.0.0, compact-runtime 0.22.0, compact-js 6.1.0, onchain-runtime-v4 4.0.2): everything the CLI packages do with that SDK set (wallets, the ledger, contracts, readers, the account package) behind core's engine interface. It runs mainnet, preprod, preview and a local network (`undeployed`). The SDK set is still named `rc` in the engine interface and the package name, from when it was built on the SDK's release candidates. Only an engine imports the SDK; the other packages reach it through the engine your host loads.
 
 ## Install
 

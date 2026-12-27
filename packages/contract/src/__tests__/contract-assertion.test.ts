@@ -13,7 +13,7 @@ import * as path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { assert as compactAssert, assertDefined } from '@midnight-ntwrk/compact-runtime';
-import { ContractExecutionError } from '@midnight-ntwrk/midnight-js-protocol';
+import { ContractExecutionError } from '@midnightntwrk/midnight-js-protocol';
 import { classifyError, EXIT_INVALID_ARGS } from '@kuiralabs/midnight-cli-core';
 import { coreCodes } from '@kuiralabs/midnight-cli-core/commands';
 import { SCRIPT_PRELUDE, executeScript } from '../lib/contract/runner.ts';
@@ -23,7 +23,7 @@ import { codeRegistry } from '../../../../test-support/core-codes.ts';
 
 const require = createRequire(import.meta.url);
 const RUNTIME = pathToFileURL(require.resolve('@midnight-ntwrk/compact-runtime')).href;
-const PROTOCOL = pathToFileURL(require.resolve('@midnight-ntwrk/midnight-js-protocol')).href;
+const PROTOCOL = pathToFileURL(require.resolve('@midnightntwrk/midnight-js-protocol')).href;
 const NO_PACKAGES = { packages: [], packageFolder: () => null, set: 'rc' };
 const CONTRACT_CODES = codeRegistry(coreCodes, contractCodes);
 
