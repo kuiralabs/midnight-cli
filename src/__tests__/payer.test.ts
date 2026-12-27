@@ -10,7 +10,7 @@ import * as path from 'node:path';
 import { parseArgs, saveCliConfig, contractKeysFromSeed, NoPayerError, resolvePayingTarget, networkTargetOf, type NetworkName, createSdkWarningRouter, CancelledError, createHost } from '@kuiralabs/midnight-cli-core';
 import { silentSpinner } from '@kuiralabs/midnight-cli-core/ui';
 import { NoAccountError } from '@kuiralabs/midnight-grant';
-import { probeServeNetwork, servePayerAt } from '@kuiralabs/midnight-connect';
+import { ownServePayer, probeServeNetwork, servePayerAt } from '@kuiralabs/midnight-connect';
 import { assertWalletCanPay } from '@kuiralabs/midnight-wallet';
 import { contractDefinition } from '@kuiralabs/midnight-contract/commands';
 import { grantDefinition } from '@kuiralabs/midnight-grant/commands';
@@ -153,7 +153,7 @@ describe('the serve payer', () => {
       ws.send(JSON.stringify({ jsonrpc: '2.0', id: req.id, result }));
     }));
     const port = (wss.address() as import('node:net').AddressInfo).port;
-    return { port, close: () => new Promise<void>((r) => wss.close(() => r())) };
+    return { port, wss, close: () => new Promise<void>((r) => wss.close(() => r())) };
   }
 
   it('serves the wallet through a running mn serve, with its contract keys, and leaves it running when stopped', async () => {
@@ -167,6 +167,31 @@ describe('the serve payer', () => {
       expect(said).toEqual([`Reusing existing mn serve on port ${serve.port}`, `mn serve ready (port ${serve.port})`]);
       await served.stop();
       expect(await probeServeNetwork(serve.port)).toBe('undeployed');
+    } finally {
+      await serve.close();
+    }
+  });
+
+  // Regression: mn serve ran its tool calls with the payer above, which found
+  // mn serve itself on the port, so a contract call the owner had approved
+  // asked again for its balance and its submit.
+  it("mn serve's own payer never reaches a running serve that could pay: it opens the wallet itself", async () => {
+    const serve = await runningServe(activeWallet());
+    let connections = 0;
+    serve.wss.on('connection', () => { connections += 1; });
+    const said: string[] = [];
+    const controller = new AbortController();
+    try {
+      const target = resolvePayingTarget(parseArgs(['contract', 'deploy', ...chainFlags()]), 'contract', 'deploy', stateRootIn(home), host);
+      // Stopped once it opens the wallet itself: the stand-in chain syncs no wallet.
+      const served = ownServePayer.serve(target, undefined, silentSpinner((message) => {
+        said.push(message);
+        if (message.startsWith('Building wallet facade')) controller.abort();
+      }), createSdkWarningRouter().openCall().warnings, controller.signal);
+      await expect(served).rejects.toBeInstanceOf(CancelledError);
+      expect(connections).toBe(0);
+      expect(said).toContain('Building wallet facade...');
+      expect(said.some((message) => message.startsWith('Reusing'))).toBe(false);
     } finally {
       await serve.close();
     }

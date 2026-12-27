@@ -111,7 +111,8 @@ async function run(): Promise<CommandOutcome | void> {
     // serve runs the MCP server's tool calls in this process, with this host: its terminal and its unlocked passphrase.
     tools: async () => (await import('./lib/mcp/tool-runner.ts')).createToolRunner(installedCommands, {
       host,
-      payer: async () => (await import('@kuiralabs/midnight-connect')).servePayer,
+      // Never through a running serve: this one would ask the owner again for the call's balance and submit.
+      payer: async () => (await import('@kuiralabs/midnight-connect')).ownServePayer,
     }),
   });
 }

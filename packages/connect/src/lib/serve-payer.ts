@@ -16,18 +16,18 @@ const assertCanServe = ({ network, networkConfig }: PayingTarget, signal: AbortS
 
 /**
  * An mn serve for the command's network and wallet: the one already on
- * `port` when it can pay for the command (its stop does nothing), else one
- * started in this process on a free port, so commands run at once never
- * collide on a port.
+ * `port` when it can pay for the command (its stop does nothing), else, or
+ * with no `port`, one started in this process on a free port, so commands run
+ * at once never collide on a port.
  */
-async function serveWallet(port: number, target: PayingTarget, wallet: string | undefined, progress: Spinner, sdkWarnings: CallSdkWarnings, signal: AbortSignal | undefined): Promise<ServedWallet> {
+async function serveWallet(port: number | undefined, target: PayingTarget, wallet: string | undefined, progress: Spinner, sdkWarnings: CallSdkWarnings, signal: AbortSignal | undefined): Promise<ServedWallet> {
   await assertCanServe(target, signal);
   const { network, root, host, endpoints } = target;
-  const { reuseServeOrStartAnother } = await import('./serve-manager.ts');
-  const handle = await reuseServeOrStartAnother({
+  const { reuseServeOrStartAnother, startServe } = await import('./serve-manager.ts');
+  const handle = await (port === undefined ? startServe : reuseServeOrStartAnother)({
     root,
     host,
-    port,
+    port: port ?? 0,
     network,
     endpoints,
     wallet,
@@ -67,3 +67,15 @@ export function servePayerAt(port: number): Payer {
 
 /** mn's own payer: an mn serve on the default port that can pay for the command, else one on a free port. */
 export const servePayer: Payer = servePayerAt(DEFAULT_SERVE_PORT);
+
+/**
+ * The payer whose served wallet is always one it starts on a free port, never
+ * a running mn serve: what mn serve's own tool calls pay with. The owner
+ * approved the call already, and a running serve (mn serve itself among them)
+ * would ask its owner again for each request the call makes.
+ */
+export const ownServePayer: Payer = {
+  assertCanPay: assertWalletCanPay,
+  serve: (target, wallet, progress, sdkWarnings, signal) => serveWallet(undefined, target, wallet, progress, sdkWarnings, signal),
+  connect: connectWallet,
+};

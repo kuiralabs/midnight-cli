@@ -7,7 +7,7 @@
 // its terminal approver) and the MCP server's client of it. Each name is
 // listed, so the API is what this file says. The serve command and connect's guidance are "./commands".
 
-export { servePayer, servePayerAt } from './lib/serve-payer.ts';
+export { ownServePayer, servePayer, servePayerAt } from './lib/serve-payer.ts';
 export { probeServe, probeServeNetwork, reuseServeOrStartAnother, type ServeHandle, type ServeManagerOptions, type ServeProbe, serveWalletContractKeys } from './lib/serve-manager.ts';
 export { ServeNotReusableError, startServeOrReuse } from './lib/serve-on-port.ts';
 export { originOfPage } from './lib/allowed-origins.ts';

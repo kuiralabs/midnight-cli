@@ -7,7 +7,7 @@
 
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
-import { servePayer, createRpcServer, terminalToolApprover, toolRpcHandlers, type RpcServer } from '@kuiralabs/midnight-connect';
+import { ownServePayer, createRpcServer, terminalToolApprover, toolRpcHandlers, type RpcServer } from '@kuiralabs/midnight-connect';
 import { MIDNIGHT_DIR, type Prompter, settingsFromEnvironment } from '@kuiralabs/midnight-cli-core';
 import { installedCommands } from '../../lib/installed-commands.ts';
 import { createToolRunner } from '../../lib/mcp/tool-runner.ts';
@@ -48,7 +48,7 @@ export async function startSigner({ home, env = {}, prompter = null, allowedOrig
     paths: () => ({ stateRoot: join(home, MIDNIGHT_DIR), home }),
     prompter,
   });
-  const tools = toolRpcHandlers(createToolRunner(installedCommands, { host, payer: servePayer }), terminalToolApprover(host));
+  const tools = toolRpcHandlers(createToolRunner(installedCommands, { host, payer: ownServePayer }), terminalToolApprover(host));
   const server = createRpcServer({ host, port: 0, handlers: tools, beforeConnect: Object.keys(tools), allowedOrigins });
   await server.ready;
   return { port: (server.wss.address() as AddressInfo).port, server, close: () => server.close() };
