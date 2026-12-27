@@ -15,6 +15,7 @@ import { Effect } from 'effect';
 import { SubmissionError } from '@midnightntwrk/wallet-sdk/capabilities/submission';
 import { ContractScriptError, SCRIPT_ERROR_MARKER, SCRIPT_PRELUDE, executeScript, rpcClientCode, scriptFailureMessage, scriptFailureOf, scriptRuntime } from '../lib/contract/runner.ts';
 import { scriptFailureAtServe } from './helpers/serve-script-failure.ts';
+import { ContractCallNotWellFormedError, namingNotWellFormedCall } from '../lib/contract/not-well-formed.ts';
 import { classifyError, createApiError, OPERATOR_REJECTED_MESSAGE } from '@kuiralabs/midnight-cli-core';
 import { ProofTimeoutError, withEngineCode } from '@kuiralabs/midnight-cli-core/engine';
 import { coreCodes } from '@kuiralabs/midnight-cli-core/commands';
@@ -108,6 +109,26 @@ await Promise.reject(new TypeError('Expected an input string with byte length of
 // The whole way a failure at mn serve takes, run for real: helpers/serve-script-failure.ts.
 describe("a failure at mn serve, across the wire and the script's process", () => {
   const failedRun = scriptFailureAtServe;
+
+  it("reports a call the ledger refuses before proving (midnight-js 6's TxNotWellFormedError) as CONTRACT_CALL_NOT_WELL_FORMED, exit 2", () => {
+    // The SDK's own error class, as midnight-js-contracts throws it from its wellFormed check.
+    const contracts = pathToFileURL(createRequire(import.meta.url).resolve('@midnightntwrk/midnight-js-contracts')).href;
+    const { stderr, status } = runScript(`
+const { TxNotWellFormedError } = await import(${JSON.stringify(contracts)});
+throw new TxNotWellFormedError("The ledger refuses this call's transaction, so it is not proven: output value out of range", { cause: new Error('output value out of range') });
+`);
+    const failure = scriptFailureOf(stderr, status);
+    // The ledger's reason alone: the runner names the contract and the circuit around it.
+    expect(failure).toStrictEqual({ message: 'output value out of range', code: 'CONTRACT_CALL_NOT_WELL_FORMED' });
+    const named = namingNotWellFormedCall(Object.assign(new Error(failure.message), { code: failure.code }), 'counter', 'increment');
+    expect(named).toBeInstanceOf(ContractCallNotWellFormedError);
+    expect((named as Error).message).toBe("The ledger refuses the transaction counter's circuit increment built: output value out of range\n"
+      + "Nothing was proven, sent or paid: the transaction is checked against the ledger's rules before its proof is made.");
+    expect(classifyError(named as Error, CONTRACT_CODES)).toStrictEqual({ exitCode: 2, errorCode: 'CONTRACT_CALL_NOT_WELL_FORMED' });
+    // Any other failure is left as it is.
+    const other = new Error('no code');
+    expect(namingNotWellFormedCall(other, 'counter', 'increment')).toBe(other);
+  });
 
   it("carries the connector's Dust refusal as DUST_REQUIRED, in the connector's words", async () => {
     const message = "Not enough Dust available for this transaction's fee: the wallet has 0.35 DUST and the fee takes 2.00.";

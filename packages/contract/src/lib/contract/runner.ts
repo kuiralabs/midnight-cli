@@ -25,6 +25,7 @@ import { HELD_COINS_KEY, heldCoinArgumentsOf, type HeldCoin } from './held-coins
 import { redactArgumentValues } from './redact-arguments.ts';
 import { callPrivateStateOptions } from './call-private-state.ts';
 import { CONTRACT_ASSERTION_FAILED, failedAssertionOf, namingFailedAssertion } from './assertion.ts';
+import { CONTRACT_CALL_NOT_WELL_FORMED, MIDNIGHT_JS_TX_NOT_WELL_FORMED, namingNotWellFormedCall } from './not-well-formed.ts';
 import { invalidArgumentOf, namingInvalidArgument } from './argument-error.ts';
 import { constructorParametersOf } from './constructor-parameters.ts';
 import { namingProofServer, PROVING_FAILURE_FN, provingFailureFromWire, type ProvingFailure } from './proving-failure.ts';
@@ -295,7 +296,7 @@ async function executeCallScript(options: CallOptions, extraEnv: Record<string, 
   try {
     return await executeScript({ dir: options.dappDir, script, packages: scripts, onMessage: options.onMessage, onNotice: notice, onPriced: options.onPriced, onProving: options.onProving, env, signal: options.signal, args: { dir: contractArgsDir(options.root), values: options.args ?? [] } });
   } catch (err) {
-    throw namingInvalidArgument(namingFailedAssertion(namingUnreadableState(await namingProofServer(err, options.networkConfig.proofServer, options.signal), options.contractAddress), options.contractName, options.circuit), info, options.circuit, []);
+    throw namingInvalidArgument(namingNotWellFormedCall(namingFailedAssertion(namingUnreadableState(await namingProofServer(err, options.networkConfig.proofServer, options.signal), options.contractAddress), options.contractName, options.circuit), options.contractName, options.circuit), info, options.circuit, []);
   } finally {
     release();
   }
@@ -461,6 +462,8 @@ const CONTRACT_STATE_UNREADABLE = 'CONTRACT_STATE_UNREADABLE';
  * (ECONNREFUSED) or none, or CONTRACT_ASSERTION_FAILED with the assert's own
  * text for a Compact assert that failed (midnight-js's error carries a code of
  * its own, MIDNIGHT_JS_P_CONTRACT_EXECUTION_FAILED, which mn doesn't define).
+ * A call the ledger refuses before it is proven (midnight-js 6's
+ * MIDNIGHT_JS_C_TX_NOT_WELL_FORMED) is CONTRACT_CALL_NOT_WELL_FORMED with the ledger's reason.
  * Without it Node prints the uncaught exception with its source context, and
  * that became mn's error.
  *
@@ -481,6 +484,7 @@ const fail = (e) => {
   if (unreadable !== undefined) e = Object.assign(new Error(unreadable), { code: '${CONTRACT_STATE_UNREADABLE}' });
   const assertion = failedAssertionOf(e);
   if (assertion !== undefined) e = Object.assign(new Error(assertion), { code: '${CONTRACT_ASSERTION_FAILED}' });
+  if (e?.code === '${MIDNIGHT_JS_TX_NOT_WELL_FORMED}') e = Object.assign(new Error(String(e.cause?.message ?? e.message)), { code: '${CONTRACT_CALL_NOT_WELL_FORMED}' });
   const refusedArgument = invalidArgumentOf(e);
   if (refusedArgument !== undefined) e = Object.assign(new Error(refusedArgument), { code: 'INVALID_ARGS' });
   const carried = typeof e?.code === 'string' && !isTransportFailure({ code: e.code }) ? e.code : undefined;

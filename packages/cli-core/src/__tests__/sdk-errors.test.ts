@@ -205,6 +205,14 @@ describe("the node's reason for refusing a transaction", () => {
     expect(classifyError(reported, CORE_CODES)).toEqual({ exitCode: 6, errorCode: 'TX_REJECTED' });
   });
 
+  it("is found inside the AggregateError wallet-sdk 2.0.1's facade rejects with when releasing the booked coins failed too", async () => {
+    const thrown = await caught(refusal(new NodeClientError.SubmissionError({ message: 'Transaction submission failed', txData: TX_DATA, cause: new Error('1010: Invalid Transaction: Custom error: 115') })));
+    // The facade's own shape (wallet-sdk-facade 5.0.1 #releaseExcluded): the submission's failure first, then each release's.
+    const aggregate = new AggregateError([thrown, new Error('revert failed')], 'The submission failed, and releasing the coins and Dust it had booked failed too: a booking may remain until it expires.');
+    expect(nodeRefusalOf(aggregate)).toBe('1010: Invalid Transaction: Custom error: 115');
+    expect(classifyError(toEngineError(aggregate) as Error, CORE_CODES)).toEqual({ exitCode: 6, errorCode: 'STALE_UTXO' });
+  });
+
   it('leaves any other error as it is, and a submission error with nothing under its wrapper', async () => {
     const other = new Error('ECONNREFUSED');
     expect(nodeRefusalOf(other)).toBeUndefined();

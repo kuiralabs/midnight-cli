@@ -26,7 +26,7 @@ const MIDNIGHT_JS_WRAPS_IT = `
     const wrapped = new Error("balanceTx rejected the transaction. The provider's own failure is on cause, with its message redacted.", { cause });
     wrapped.name = 'ProviderFailedError';
     wrapped.method = 'balanceTx';
-    wrapped.code = 'PROVIDER_FAILED';
+    wrapped.code = 'MIDNIGHT_JS_C_PROVIDER_FAILED';
     throw wrapped;
   })`;
 

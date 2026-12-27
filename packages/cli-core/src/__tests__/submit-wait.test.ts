@@ -63,7 +63,7 @@ describe('proveWithin', () => {
     await expect(proveWithin(never(), 50, undefined, { proofServer: 'http://127.0.0.1:6300' })).rejects.toMatchObject({
       code: 'PROOF_TIMEOUT',
       message: 'The proof server at http://127.0.0.1:6300 did not finish the proof within 0 s, so mn stopped waiting; nothing was sent.\n'
-        + 'Check that it is running and not starved of CPU or memory (its logs, docker stats on its container), then run the command again.',
+        + 'Check that it is running, not starved of CPU or memory (its logs, docker stats on its container) and not busy with other proofs (the wallet asks a proof server whose queue is full again for up to 5 minutes), then run the command again.',
     });
   });
 

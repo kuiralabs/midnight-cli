@@ -98,6 +98,9 @@ Compile with Compact 0.37 (language 0.29): mn bundles compact-runtime
   CONTRACT_ASSERTION_FAILED, exit 2: the message names the contract, the
   circuit and the assert's own text. Nothing was sent or paid; the same
   call fails the same way until its arguments or the contract's state change.
+  CONTRACT_CALL_NOT_WELL_FORMED, exit 2: the ledger refused the transaction a
+  call built, before it was proven, and the message gives the ledger's reason.
+  Nothing was proven, sent or paid; the same call is refused the same way.
 
   Private state (deploy, call): kept under mn's state root, one store per
   contract, ~/.midnight/contract-state/<network>/<address>/ (owner-only),

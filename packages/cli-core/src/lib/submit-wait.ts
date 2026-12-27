@@ -47,7 +47,7 @@ export interface ProveWaitOptions {
 export function proofTimeoutMessage(timeoutMs: number, proofServer: string | undefined): string {
   const at = proofServer === undefined ? 'The proof server' : `The proof server at ${proofServer}`;
   return `${at} did not finish the proof within ${Math.round(timeoutMs / 1000)} s, so mn stopped waiting; nothing was sent.\n`
-    + 'Check that it is running and not starved of CPU or memory (its logs, docker stats on its container), then run the command again.';
+    + 'Check that it is running, not starved of CPU or memory (its logs, docker stats on its container) and not busy with other proofs (the wallet asks a proof server whose queue is full again for up to 5 minutes), then run the command again.';
 }
 
 /** The proof `work` makes, within `timeoutMs` (ProofTimeoutError after, naming the proof server); CancelledError at once when `signal` aborts: nothing was sent. */

@@ -51,13 +51,23 @@ export function isTransactionRejectedError(err: any): boolean {
     if (msg.includes('138')) return true;
     const tag = current?._tag;
     if (tag === 'TransactionInvalidError' || tag === 'SubmissionError') return true;
-    current = current.cause;
+    current = current.cause ?? aggregatedOf(current)[0];
   }
   return false;
 }
 
 /** Where an Effect `FiberFailure` (what an SDK promise rejects with) keeps the failure it ran into. */
 const FIBER_FAILURE_CAUSE = Symbol.for('effect/Runtime/FiberFailure/Cause');
+
+/**
+ * The failures an AggregateError reports, first the one it is about: wallet-sdk 2.0.1's facade rejects a submission
+ * that failed and whose release of what it booked failed too with `AggregateError([submissionError, ...releaseFailures])`.
+ * Empty for any other error.
+ */
+const aggregatedOf = (err: unknown): unknown[] =>
+  err instanceof AggregateError || (err !== null && typeof err === 'object' && Array.isArray((err as { errors?: unknown }).errors) && (err as { name?: unknown }).name === 'AggregateError')
+    ? [...(err as { errors: unknown[] }).errors]
+    : [];
 
 /**
  * The wallet ran out of dust to pay a fee, which waiting for dust can fix.
@@ -77,8 +87,8 @@ export function isDustShortage(err: unknown): boolean {
     const e = current as Record<PropertyKey, unknown>;
     if (e._tag === 'Wallet.InsufficientFunds' && e.tokenType === 'dust') return true;
     if (typeof e.message === 'string' && /no dust tokens|dust.*unavailable/i.test(e.message)) return true;
-    // Error causes, an Effect Cause's failure or defect, and the halves of a combined Cause.
-    pending.push(e.cause, e[FIBER_FAILURE_CAUSE], e.error, e.defect, e.left, e.right);
+    // Error causes, an Effect Cause's failure or defect, the halves of a combined Cause, and an AggregateError's failures.
+    pending.push(e.cause, e[FIBER_FAILURE_CAUSE], e.error, e.defect, e.left, e.right, ...aggregatedOf(e));
   }
   return false;
 }
@@ -98,7 +108,7 @@ export function heldCoinRefusalOf(err: unknown): OfferCoinsInUseError | undefine
     seen.add(current);
     if (current instanceof OfferCoinsInUseError) return current;
     const e = current as Record<PropertyKey, unknown>;
-    pending.push(e.cause, e[FIBER_FAILURE_CAUSE], e.error, e.defect, e.left, e.right);
+    pending.push(e.cause, e[FIBER_FAILURE_CAUSE], e.error, e.defect, e.left, e.right, ...aggregatedOf(e));
   }
   return undefined;
 }
@@ -129,7 +139,7 @@ export function dustShortfallOf(err: unknown): DustShortfall | undefined {
     const e = current as Record<PropertyKey, unknown>;
     const found = e[DUST_SHORTFALL] as Partial<DustShortfall> | undefined;
     if (found && typeof found.needed === 'bigint' && typeof found.available === 'bigint') return found as DustShortfall;
-    pending.push(e.cause, e[FIBER_FAILURE_CAUSE], e.error, e.defect, e.left, e.right);
+    pending.push(e.cause, e[FIBER_FAILURE_CAUSE], e.error, e.defect, e.left, e.right, ...aggregatedOf(e));
   }
   return undefined;
 }
@@ -191,7 +201,7 @@ export function nodeRefusalOf(err: unknown): string | undefined {
     const failure = current[FIBER_FAILURE_CAUSE] as { _tag?: string; error?: unknown; defect?: unknown } | undefined;
     if (failure?._tag === 'Fail') return failure.error;
     if (failure?._tag === 'Die') return failure.defect;
-    return current.cause;
+    return current.cause ?? aggregatedOf(current)[0];
   };
   const seen = new Set<unknown>();
   let current: unknown = err;
@@ -233,7 +243,7 @@ export function protocolVersionMismatchOf(err: unknown): { authoredFor: bigint; 
       if (typeof from === 'bigint' && typeof to === 'bigint') return { authoredFor: e.authoredFor, accepted: [from, to] };
     }
     const failure = e[FIBER_FAILURE_CAUSE] as { _tag?: string; error?: unknown; defect?: unknown } | undefined;
-    current = failure?._tag === 'Fail' ? failure.error : failure?._tag === 'Die' ? failure.defect : e.cause;
+    current = failure?._tag === 'Fail' ? failure.error : failure?._tag === 'Die' ? failure.defect : e.cause ?? aggregatedOf(e)[0];
   }
   return undefined;
 }

@@ -129,6 +129,7 @@ Stable identifiers used in error messages and structured error objects, with the
 | `WITNESSES_NOT_FOUND` | 1 | The contract declares witnesses and the dApp has no compiled witnesses module (dist/witnesses.js or one of the other places the message lists). |
 | `NO_ACCOUNT` | 1 | A grant command (`midnight_grant_*` tool) was called for a wallet that has no account on this network. |
 | `CONTRACT_NOT_FOUND` | 2 | No contract is deployed at the address on this network. |
+| `CONTRACT_CALL_NOT_WELL_FORMED` | 2 | The ledger refused the transaction a contract call built, before it was proven: the call breaks one of the ledger's rules for a transaction. The message gives the ledger's reason. |
 | `ACCOUNT_KEYS_UNAVAILABLE` | 1 | A proving key of the account contract couldn't be had: the installed account build's keys are not published (HTTP 404), or fetching them failed. Nothing was submitted. |
 | `WRONG_PASSPHRASE` | 2 | The passphrase given (`MN_PASSPHRASE`, `MN_PASSPHRASE_FILE` or `MN_PASSPHRASE_COMMAND`) is not the one mn's secrets were encrypted with, or a sealed file was changed. |
 | `PASSPHRASE_REQUIRED` | 2 | A tool needed a secret (a wallet's seed, an account's owner key) and no passphrase could be had: none of `MN_PASSPHRASE`, `MN_PASSPHRASE_FILE` and `MN_PASSPHRASE_COMMAND` is set, and there is no terminal to ask at (an MCP tool runs in mn serve, which asks at its terminal when it has one). |

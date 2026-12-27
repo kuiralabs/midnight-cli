@@ -346,6 +346,13 @@ export declare const contractCodes: readonly [
         readonly order: 208;
         readonly summary: "A Compact `assert` in the circuit called (or in the constructor, for a deploy) failed while the contract ran on this machine, before anything was proven or sent. The message names the contract, the circuit and the assert's own text (e.g. \"Still locked\").";
         readonly recovery: "Nothing was sent or paid. Tell the user the contract refused the call and why, in the assert's words. Don't retry the same call: change its arguments, or wait until the contract's state allows it (a time lock, another party's step).";
+    },
+    {
+        readonly code: "CONTRACT_CALL_NOT_WELL_FORMED";
+        readonly exitCode: 2;
+        readonly order: 212;
+        readonly summary: "The ledger refused the transaction a contract call built, before it was proven: the call breaks one of the ledger's rules for a transaction. The message gives the ledger's reason.";
+        readonly recovery: "Nothing was proven, sent or paid. Don't retry the same call: tell the user the ledger's reason. It points at the contract or the call's arguments (the coins or outputs the circuit makes), not at the network.";
     }
 ];
 export declare const RUNS_CONTRACTS: import("@kuiralabs/midnight-cli-core").CodeSet;

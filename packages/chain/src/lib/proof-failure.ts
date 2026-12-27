@@ -21,6 +21,9 @@ const FIBER_FAILURE_CAUSE = Symbol.for('effect/Runtime/FiberFailure/Cause');
  */
 const TRANSPORT_FAILED = /failed to connect to proof server|transport error|socket hang up|econnreset|econnrefused|other side closed|fetch failed|request to \S+ failed|proof server request failed|connection reset|terminated/i;
 
+/** midnight-js 6's proof provider's words for a proof server URL that answered with a redirect. */
+const REDIRECT_REFUSED = /redirects are refused/i;
+
 /** The messages under the SDK's wrappers, outermost first, each once: along `cause`, and into an Effect failure's. */
 function causesSaid(err: unknown): string[] {
   const said: string[] = [];
@@ -72,6 +75,14 @@ export async function explainProofFailure(err: unknown, proofServerUrl: string, 
   }
   // The SDK's text can carry a stack after its first line: the reason is that line, from the transport's own words on.
   if (transport !== undefined) return new ProofServerDroppedError(proofServerUrl, transport.split('\n')[0]!.replace(/^.*?failed to connect to proof server:\s*/i, '').trim(), proving, { cause: err });
+  // midnight-js 6's proof provider refuses a redirect ("Proof Server redirected the request, redirects are refused"): the URL isn't the proof server's own.
+  if (said.some((text) => REDIRECT_REFUSED.test(text))) {
+    return new ProofFailureError(
+      `The proof server URL ${proofServerUrl} answered ${proving === undefined ? 'the proof request' : `the proof request for circuit '${proving}'`} with a redirect, which mn's proof requests don't follow; nothing was proven or sent.\n`
+      + "Set the proof server's own URL, the one it answers on without redirecting (http or https, host and port): --proof-server, or midnight config set proof-server <url>.",
+      { cause: err },
+    );
+  }
   const detail = said.filter((text) => provider === undefined || !text.startsWith('proveTx rejected the transaction')).join(': ');
   return new ProofFailureError(
     `The proof server at ${proofServerUrl} refused to prove ${proving === undefined ? 'the transaction' : `circuit '${proving}'`}${detail === '' ? '' : `: ${detail}`}.\n`

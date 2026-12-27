@@ -106,6 +106,8 @@ export const ERROR_CODES = {
   COMMAND_FAILED: 'COMMAND_FAILED',
   /** A Compact `assert` failed while the contract ran on this machine, before anything was proven or sent. Recovery: change the call's arguments, or wait until the contract's state allows it. */
   CONTRACT_ASSERTION_FAILED: 'CONTRACT_ASSERTION_FAILED',
+  /** The ledger refused a contract call's transaction before it was proven. Recovery: don't retry the same call; report the ledger's reason. */
+  CONTRACT_CALL_NOT_WELL_FORMED: 'CONTRACT_CALL_NOT_WELL_FORMED',
   /** No compiled contract was found where the command looked. Recovery: compile the contract, or pass its folder. */
   CONTRACT_NOT_COMPILED: 'CONTRACT_NOT_COMPILED',
   /** A contract's private-state store stayed in use by another process for the 3 minutes a call waits. Recovery: let the other mn finish, then check the contract state before retrying. */

@@ -73,6 +73,19 @@ describe('explainProofFailure', () => {
     expect((explained as Error).message).toMatch(new RegExp(`^The proof server at ${url} refused to prove the transaction: Failed to prove: bad input\\.\\n`));
   });
 
+  it("says a proof server URL that answered with a redirect (midnight-js 6 refuses one) isn't the proof server's own URL, with no cache advice", async () => {
+    const url = await proofServer();
+    // midnight-js 6's ProofServerError text (http-client-proof-provider), under its ProviderFailedError for proveTx.
+    const failed = Object.assign(new Error("proveTx rejected the transaction (circuit 'increment')."), {
+      name: 'ProviderFailedError', method: 'proveTx', circuitId: 'increment',
+      cause: new Error(`Proof Server redirected the request, redirects are refused: url="${url}/prove"`),
+    });
+    const explained = await explainProofFailure(failed, url);
+    expect(explained).toBeInstanceOf(ProofFailureError);
+    expect((explained as Error).message).toBe(`The proof server URL ${url} answered the proof request for circuit 'increment' with a redirect, which mn's proof requests don't follow; nothing was proven or sent.\n`
+      + "Set the proof server's own URL, the one it answers on without redirecting (http or https, host and port): --proof-server, or midnight config set proof-server <url>.");
+  });
+
   it('leaves any other error as it is', async () => {
     const other = new NetworkError('down');
     expect(await explainProofFailure(other, 'http://127.0.0.1:6300')).toBe(other);
