@@ -13,7 +13,7 @@ A standalone CLI wallet and dev tool for the Midnight blockchain. Manage wallets
 Built for two audiences: **beginners** starting their first Midnight project (a local chain + funded wallets + contract deploy in minutes), and **AI agents** (Cursor, Claude Code, any MCP client) using the same primitives via a built-in MCP server.
 
 > [!IMPORTANT]
-> **0.6.0 is ledger-9 only.** Mainnet, preprod and preview all run ledger 9, and 0.5.x no longer works on any of them: upgrade to 0.6.0. It is built on wallet-sdk 2.0.0, ledger-v9 1.0.0, midnight-js 5.0.0 and compact-runtime 0.21.0, so recompile your contracts with Compact 0.36 (language 0.28). A local stack still on ledger 8 is refused up front (`UNSUPPORTED_LEDGER`).
+> **mn is ledger-9 only.** Mainnet, preprod and preview all run ledger 9, and 0.5.x no longer works on any of them. 0.7.0-rc.1 (on `next`) follows Midnight's compatibility matrix of 4 December 2026: wallet-sdk 2.0.1, ledger-v9 1.0.2, Midnight.js 6.0.0 and compact-runtime 0.22.0, so recompile your contracts with Compact 0.37 (language 0.29): `compact update 0.37`, then `compact compile`. 0.6.x (`latest`) stays on compact-runtime 0.21 and Compact 0.36. A local stack still on ledger 8 is refused up front (`UNSUPPORTED_LEDGER`).
 >
 > `midnight localnet up` starts a ledger-9 stack (node 2.1.300, indexer 4.4.200, proof server 9.0.2). To use another ledger-9 stack instead: on the default ports (node 9944, indexer 8088, proof server 6300) `--network undeployed` reaches it with no configuration. On other ports pass `--node`, `--indexer-ws` and `--proof-server` per command, or save them once with `midnight config set node <url>`, `midnight config set indexer-ws <url>` and `midnight config set proof-server <url>`.
 
