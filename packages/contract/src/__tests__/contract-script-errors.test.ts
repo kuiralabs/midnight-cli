@@ -125,7 +125,6 @@ throw new TxNotWellFormedError("The ledger refuses this call's transaction, so i
     expect((named as Error).message).toBe("The ledger refuses the transaction counter's circuit increment built: output value out of range\n"
       + "Nothing was proven, sent or paid: the transaction is checked against the ledger's rules before its proof is made.");
     expect(classifyError(named as Error, CONTRACT_CODES)).toStrictEqual({ exitCode: 2, errorCode: 'CONTRACT_CALL_NOT_WELL_FORMED' });
-    // Any other failure is left as it is.
     const other = new Error('no code');
     expect(namingNotWellFormedCall(other, 'counter', 'increment')).toBe(other);
   });
