@@ -283,6 +283,56 @@ export class TransactionInvalidatedError extends Error {
   }
 }
 
+/**
+ * The node answered a submission without settling it (already in its pool, seen
+ * recently, dropped for its pool's limits, or no reason): the transaction may
+ * still land, so mn waited for it, and the wait ended before it landed or its
+ * time to live passed (cancelled, or the wait's own bound). Nothing is sent
+ * again: building another would pay twice if this one lands.
+ */
+export class TransactionOutcomeUnknownError extends Error {
+  readonly code = 'TX_OUTCOME_UNKNOWN';
+  /** The transaction's identifier, for `midnight tx status`; undefined when it couldn't be read. */
+  readonly txId: string | undefined;
+  /** What the node said. */
+  readonly reason: string;
+
+  constructor(reason: string, txId: string | undefined, ttl: Date | undefined, options?: { cause?: unknown }) {
+    super(
+      `The node didn't settle the transaction (${reason}), so it may still land${ttl === undefined ? '' : ` until ${ttl.toISOString()}, when its time to live ends`}; mn stopped waiting for it. `
+      + `Nothing was sent again.${txId === undefined ? '' : ` Check with: midnight tx status ${txId}`} Don't send it again before that says it isn't on chain${ttl === undefined ? '' : ' after its time to live'}.`,
+      options,
+    );
+    this.name = 'TransactionOutcomeUnknownError';
+    this.txId = txId;
+    this.reason = reason;
+    Object.setPrototypeOf(this, TransactionOutcomeUnknownError.prototype);
+  }
+}
+
+/**
+ * The node answered a submission without settling it, and the transaction's
+ * time to live passed without it in a block: it can no longer land, and
+ * nothing of it was spent. mn builds a transfer again by itself; anything else
+ * is to be built and sent again.
+ */
+export class TransactionExpiredError extends Error {
+  readonly code = 'TX_EXPIRED';
+  readonly txId: string | undefined;
+  readonly reason: string;
+
+  constructor(reason: string, txId: string | undefined, ttl: Date, options?: { cause?: unknown }) {
+    super(
+      `The node didn't settle the transaction (${reason}), and its time to live ended at ${ttl.toISOString()} without it in a block: it can no longer land, and nothing of it was spent. Build it and send it again.`,
+      options,
+    );
+    this.name = 'TransactionExpiredError';
+    this.txId = txId;
+    this.reason = reason;
+    Object.setPrototypeOf(this, TransactionExpiredError.prototype);
+  }
+}
+
 /** Not enough NIGHT for the amount asked for: raised by the engines with the message the command gives them. */
 export class InsufficientBalanceError extends Error {
   readonly code = 'INSUFFICIENT_BALANCE';

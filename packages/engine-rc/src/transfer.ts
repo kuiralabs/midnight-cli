@@ -2,8 +2,8 @@
 // Handles: facade lifecycle, sync, balance check, dust, tx build/sign/prove/submit, retries
 
 import * as ledger from '@midnightntwrk/ledger-v9';
-import { getNetworkId, proveWithin, submitWithin, TOKEN_MULTIPLIER, TX_TTL_MINUTES, PROOF_TIMEOUT_MS, DUST_TIMEOUT_MS, MAX_RETRY_ATTEMPTS, STALE_UTXO_ERROR_CODE, DUST_REGISTRATION_TIMEOUT_MS, DUST_REGISTRATION_RETRY_DELAY_MS, SYNC_ATTEMPT_TIMEOUT_MS, MIN_DUST_FOR_TRANSFER, isFeeShortRefusal, isDroppedFromPool, isDustDoubleSpendRefusal, DUST_DOUBLE_SPEND_RETRIES, repriceAfterFeeRefusal, repricingStatus, resetFeeMargin, isColdStartRace, isDustRelatedError, DustFeeNotGeneratedError, planRegistration, type RegistrationContext, awaitDustForFee, sleep, type EnsureDustResult, type TransferParams, type TransferResult } from '@kuiralabs/midnight-cli-core/engine';
-import { CancelledError, DustDoubleSpentError, DustRequiredError, InsufficientBalanceError, RERUN_DOUBLE_SPENT_STATUS, RERUN_INVALIDATED_STATUS, TransactionInvalidatedError, walletDustLock, walletDustLockFile, type WalletDustLock, type NetworkName, SyncTimeoutError, throwIfCancelled, type NetworkConfig, type VerboseLog, nightAmountText, NATIVE_TOKEN_TYPE, formatWait, type CallSdkWarnings, type WaitSink, provingLine, sayWhileRunning, secondsText, stepLines } from '@kuiralabs/midnight-cli-core';
+import { getNetworkId, proveWithin, TOKEN_MULTIPLIER, TX_TTL_MINUTES, PROOF_TIMEOUT_MS, DUST_TIMEOUT_MS, MAX_RETRY_ATTEMPTS, STALE_UTXO_ERROR_CODE, DUST_REGISTRATION_TIMEOUT_MS, DUST_REGISTRATION_RETRY_DELAY_MS, SYNC_ATTEMPT_TIMEOUT_MS, MIN_DUST_FOR_TRANSFER, isFeeShortRefusal, isDroppedFromPool, isDustDoubleSpendRefusal, DUST_DOUBLE_SPEND_RETRIES, repriceAfterFeeRefusal, repricingStatus, resetFeeMargin, isColdStartRace, isDustRelatedError, DustFeeNotGeneratedError, planRegistration, type RegistrationContext, awaitDustForFee, sleep, type EnsureDustResult, type TransferParams, type TransferResult } from '@kuiralabs/midnight-cli-core/engine';
+import { CancelledError, DustDoubleSpentError, DustRequiredError, InsufficientBalanceError, RERUN_DOUBLE_SPENT_STATUS, RERUN_INVALIDATED_STATUS, TransactionExpiredError, TransactionInvalidatedError, TransactionOutcomeUnknownError, walletDustLock, walletDustLockFile, type WalletDustLock, type NetworkName, SyncTimeoutError, throwIfCancelled, type NetworkConfig, type VerboseLog, nightAmountText, NATIVE_TOKEN_TYPE, formatWait, type CallSdkWarnings, type WaitSink, provingLine, sayWhileRunning, secondsText, stepLines } from '@kuiralabs/midnight-cli-core';
 import { roughDust, toDust } from '@kuiralabs/midnight-cli-core/ui';
 import { MidnightBech32m, UnshieldedAddress, type DustAddress } from '@midnightntwrk/wallet-sdk/address-format';
 import { type FacadeState, type UtxoWithMeta } from '@midnightntwrk/wallet-sdk/facade';
@@ -14,6 +14,7 @@ import { refusedFeeCheck } from './fee-refusal.ts';
 import { awaitDustSpendSeen, pendingDustNonces } from './dust-spend-seen.ts';
 import { deriveUnshieldedAddress } from './derive-address.ts';
 import type { WalletDataRepository } from './wallet-data-repository.ts';
+import { submitSettled } from './submit-settled.ts';
 
 
 
@@ -111,7 +112,7 @@ async function submitDustRegistration(
     throw err;
   }
   // Bounded: against a node that went away the SDK's submit never returns.
-  return await submitWithin(bundle.facade.submitTransaction(finalized), { txId: transactionIdOf(finalized), node: bundle.nodeUrl, signal });
+  return await submitSettled((tx) => bundle.facade.submitTransaction(tx), finalized, { txId: transactionIdOf(finalized), node: bundle.nodeUrl, indexer: bundle.indexerHttpUrl, release: () => bundle.facade.revert(finalized) }, { signal, onWaiting: waiting === undefined ? undefined : (line) => waiting.say(line, true) });
 }
 
 /**
@@ -183,6 +184,8 @@ export async function registerNightUtxos(
       } catch (err: any) {
         if (err instanceof CancelledError) throw err;
         lastError = err;
+        // Its time to live passed without it on chain: registered again from the NIGHT it booked, which is released.
+        if (err instanceof TransactionExpiredError && Date.now() < deadline) continue;
         if (isDustRelatedError(err) && Date.now() + DUST_REGISTRATION_RETRY_DELAY_MS < deadline) {
           retrying = true;
           const elapsed = formatElapsed(Date.now() - startTime);
@@ -342,6 +345,7 @@ export async function buildAndSubmitTransfer(
   const dustDeadline = startTime + DUST_TIMEOUT_MS;
   let lastError: Error | undefined;
   let staleAttempts = 0;
+  let expiredRebuilds = 0;
 
   while (true) {
     // The attempt's proven transaction, once there is one: a fee the node refuses is priced again from it.
@@ -398,7 +402,8 @@ export async function buildAndSubmitTransfer(
       let txHash: string;
       try {
         // Bounded: against a node that went away the SDK's submit never returns.
-        txHash = await submitWithin(bundle.facade.submitTransaction(finalizedTx), { txId: transactionIdOf(finalizedTx), node: bundle.nodeUrl, signal });
+        const submitted = finalizedTx;
+        txHash = await submitSettled((tx) => bundle.facade.submitTransaction(tx), submitted, { txId: transactionIdOf(submitted), node: bundle.nodeUrl, indexer: bundle.indexerHttpUrl, release: () => bundle.facade.revert(submitted) }, { signal, onWaiting: (line) => (say === undefined ? onDust?.(line) : say(line, true)) });
       } finally {
         if (tickInterval) clearInterval(tickInterval);
       }
@@ -411,6 +416,14 @@ export async function buildAndSubmitTransfer(
       // Cancelled: no retry.
       if (err instanceof CancelledError) throw err;
       lastError = err;
+
+      // The node didn't settle it: one that may still land is never built again (it would pay twice); one whose time to
+      // live passed without it can no longer land, and is built again from what it booked, which is released.
+      if (err instanceof TransactionOutcomeUnknownError) throw err;
+      if (err instanceof TransactionExpiredError) {
+        if (expiredRebuilds++ >= MAX_RETRY_ATTEMPTS) throw err;
+        continue;
+      }
 
       // Another transaction from this wallet spent the same Dust first, refused as it arrived (196) or dropped from the
       // node's pool when the other went into a block first: built again (re-synced) from free Dust.

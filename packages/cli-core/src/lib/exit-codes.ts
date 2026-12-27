@@ -24,6 +24,10 @@ export const ERROR_CODES = {
   NETWORK_ERROR: 'NETWORK_ERROR',
   INSUFFICIENT_BALANCE: 'INSUFFICIENT_BALANCE',
   TX_REJECTED: 'TX_REJECTED',
+  /** The node didn't settle a submission and mn's wait for it ended first: it may still land. Recovery: check midnight tx status before sending again. */
+  TX_OUTCOME_UNKNOWN: 'TX_OUTCOME_UNKNOWN',
+  /** The node didn't settle a submission and its time to live passed without it on chain: nothing was spent. Recovery: build and send it again. */
+  TX_EXPIRED: 'TX_EXPIRED',
   STALE_UTXO: 'STALE_UTXO',
   /** Local wallet cache disagrees with chain state (e.g. localnet reset, remote testnet re-index). Recovery: `mn cache clear --wallet <name>` then retry. */
   STALE_CACHE: 'STALE_CACHE',

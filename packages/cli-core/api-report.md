@@ -647,10 +647,26 @@ export declare class SyncTimeoutError extends Error {
     });
 }
 export declare function throwIfCancelled(signal: AbortSignal | undefined): void;
+export declare class TransactionExpiredError extends Error {
+    readonly code = "TX_EXPIRED";
+    readonly txId: string | undefined;
+    readonly reason: string;
+    constructor(reason: string, txId: string | undefined, ttl: Date, options?: {
+        cause?: unknown;
+    });
+}
 export declare class TransactionInvalidatedError extends Error {
     readonly code = "TX_INVALIDATED";
     readonly rebuilt: number;
     constructor(rebuilt: number, options?: {
+        cause?: unknown;
+    });
+}
+export declare class TransactionOutcomeUnknownError extends Error {
+    readonly code = "TX_OUTCOME_UNKNOWN";
+    readonly txId: string | undefined;
+    readonly reason: string;
+    constructor(reason: string, txId: string | undefined, ttl: Date | undefined, options?: {
         cause?: unknown;
     });
 }
@@ -704,6 +720,8 @@ export declare const ERROR_CODES: {
     readonly NETWORK_ERROR: "NETWORK_ERROR";
     readonly INSUFFICIENT_BALANCE: "INSUFFICIENT_BALANCE";
     readonly TX_REJECTED: "TX_REJECTED";
+    readonly TX_OUTCOME_UNKNOWN: "TX_OUTCOME_UNKNOWN";
+    readonly TX_EXPIRED: "TX_EXPIRED";
     readonly STALE_UTXO: "STALE_UTXO";
     readonly STALE_CACHE: "STALE_CACHE";
     readonly PROOF_TIMEOUT: "PROOF_TIMEOUT";
@@ -1432,6 +1450,20 @@ export declare const coreCodes: readonly [
         readonly recovery: "Nothing of the dropped transaction was spent. Run it again once the wallet's other transactions have landed; to avoid it, don't pay from one wallet in parallel.";
     },
     {
+        readonly code: "TX_OUTCOME_UNKNOWN";
+        readonly exitCode: 6;
+        readonly order: 119;
+        readonly summary: "The node answered a submission without settling it (already in its pool, seen recently, dropped for its pool's limits, or no reason), so the transaction may still land; mn waited for it and the wait ended first (cancelled, or the wait's bound). The message gives the node's words, the transaction's identifier and when its time to live ends.";
+        readonly recovery: "Don't send it again: it may land, and a second one would pay twice. Check `midnight_tx_status` with the identifier; once its time to live has passed and it isn't on chain, build and send it again.";
+    },
+    {
+        readonly code: "TX_EXPIRED";
+        readonly exitCode: 6;
+        readonly order: 121;
+        readonly summary: "The node answered a submission without settling it, and the transaction's time to live passed without it in a block: it can no longer land, and nothing of it was spent. mn builds a transfer or a Dust registration again by itself; mn serve answers a DApp with this code.";
+        readonly recovery: "Build the transaction again and send it.";
+    },
+    {
         readonly code: "FEE_TOO_LOW";
         readonly exitCode: 6;
         readonly order: 115;
@@ -1994,6 +2026,7 @@ export declare function isDustRelatedError(err: any): boolean;
 export declare function isDustShortage(err: unknown): boolean;
 export declare function isSdkInsufficientFundsError(err: any): boolean;
 export declare function markingEngineCodes<T extends Record<string, (...args: never[]) => Promise<unknown>>>(handlers: T): T;
+export declare function nodeRefusalOf(err: unknown): string | undefined;
 export declare function refusalCodeOf(reason: string): RefusalCode;
 export declare function reportingEngineErrors<T extends object>(operations: T): T;
 export declare function toEngineError(err: unknown): unknown;

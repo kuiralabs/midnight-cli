@@ -75,7 +75,7 @@ export {
 export {
   asReported, CANCELLED_MESSAGE, CancelledError, CommandFailedError, ContractStateUnreadableError, DustDoubleSpentError, DustRequiredError,
   FeeRepricedError, FeeTooLowError, InsufficientBalanceError, isUsageError, NetworkError, ProofFailureError, SyncTimeoutError,
-  throwIfCancelled, TransactionInvalidatedError, TransactionRefusedError, UsageError, WalletBehindForkError, type WalletBehindFork, walletsBehindForkMessage, type WalletPart
+  throwIfCancelled, TransactionExpiredError, TransactionInvalidatedError, TransactionOutcomeUnknownError, TransactionRefusedError, UsageError, WalletBehindForkError, type WalletBehindFork, walletsBehindForkMessage, type WalletPart
 } from './lib/errors.ts';
 export { execProgram, type ExecRun, type ExecRunner, ProgramFailedError, ProgramTimedOutError } from './lib/exec-program.ts';
 export {

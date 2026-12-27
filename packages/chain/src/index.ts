@@ -23,4 +23,4 @@ export { explainProofFailure } from './lib/proof-failure.ts';
 export { waitForProofServerReady } from './lib/proof-server-ready.ts';
 export { type Receipt, RECEIPT_WAIT_MS, receiptJson, receiptOf } from './lib/tx-receipt.ts';
 export { fetchPartialSuccessSegments, type SegmentResult } from './lib/tx-segments.ts';
-export { transactionStatus } from './lib/tx-status.ts';
+export { fetchTransactionStatus, transactionStatus, type TransactionStatus } from './lib/tx-status.ts';

@@ -21,7 +21,9 @@ import {
   StaleUtxoError,
   StaleWalletStateError,
   SyncTimeoutError,
+  TransactionExpiredError,
   TransactionInvalidatedError,
+  TransactionOutcomeUnknownError,
   TransactionRefusedError,
   transactionAcrossForkMessage,
   WalletBehindForkError,
@@ -42,7 +44,14 @@ import { carriesOwnCode, isTransportFailure } from './transport-failure.ts';
  * polkadot-js. So we match on the submission error message pattern
  * plus any "138" in the cause chain as a fallback.
  */
+/** mn's outcome of a submission the node didn't settle: one waited for until it couldn't land (TX_EXPIRED), or one that may still land (TX_OUTCOME_UNKNOWN). Their causes carry the node's answer, which is not what they are reported as. */
+function isSettledSubmission(err: unknown): boolean {
+  return err instanceof TransactionOutcomeUnknownError || err instanceof TransactionExpiredError;
+}
+
 export function isTransactionRejectedError(err: any): boolean {
+  // Never built again by the Dust path: one may still land, and the other is rebuilt by its own rule.
+  if (isSettledSubmission(err)) return false;
   let current = err;
   while (current) {
     const msg = String(current?.message ?? '').toLowerCase();
@@ -250,7 +259,7 @@ export function protocolVersionMismatchOf(err: unknown): { authoredFor: bigint; 
 
 /** The error as it is reported: a node's refusal as a TransactionRefusedError carrying the node's words; any other error as it is. */
 export function withNodeReason(err: Error): Error {
-  if (err instanceof TransactionRefusedError) return err;
+  if (err instanceof TransactionRefusedError || isSettledSubmission(err)) return err;
   const reason = nodeRefusalOf(err);
   return reason === undefined ? err : new TransactionRefusedError(reason, { cause: err, code: refusalCodeOf(reason) });
 }
@@ -347,7 +356,7 @@ const carriesCode = (err: unknown): boolean => !isConnectorApiError(err) && carr
  * among its causes: what it says to do differs from a refusal's.
  */
 export function toEngineError(err: unknown): unknown {
-  if (err instanceof TransactionRefusedError || err instanceof FeeRepricedError || err instanceof FeeTooLowError || err instanceof DustDoubleSpentError || err instanceof TransactionInvalidatedError) return err;
+  if (err instanceof TransactionRefusedError || err instanceof FeeRepricedError || err instanceof FeeTooLowError || err instanceof DustDoubleSpentError || err instanceof TransactionInvalidatedError || isSettledSubmission(err)) return err;
   const held = heldCoinRefusalOf(err);
   if (held !== undefined) return held;
   // The SDK's words name only versions; mn's say which side is behind and what to do.

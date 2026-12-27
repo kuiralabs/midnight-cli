@@ -90,7 +90,9 @@ export interface SegmentResult {
     id: number;
     success: boolean;
 }
+export declare function fetchTransactionStatus(indexerHttpUrl: string, ref: TxReference, signal?: AbortSignal): Promise<TransactionStatus>;
 export declare function transactionStatus(options: TransactionStatusOptions): Promise<TransactionStatus>;
+export type TransactionStatus = FinalTransaction | UnknownTransaction;
 ```
 
 ## `@kuiralabs/midnight-chain/commands`

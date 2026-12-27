@@ -3,8 +3,8 @@
 // Factory function returns a handler map for ws-rpc.ts to dispatch
 
 import * as rx from 'rxjs';
-import { type ApprovalOptions, promptApproval, createPhaseTracker, type PhaseTracker, toHex, fromHex, getNetworkId, isDustShortage, isSdkInsufficientFundsError, markingEngineCodes, ProofTimeoutError, DEFAULT_FEE_LIMITS, feeLimitRefusal, pendingLimitRefusal, type FeeLimits, assertSpendsNoOfferCoin, NotAnOfferError, describeLeg, decodeSignPayload, signedMessageBytes, DUST_SHORT_WAIT_MS, planDustWait, sleep, type DustWaitPlan, waitForDustGrowth, TX_TTL_MINUTES, PROOF_TIMEOUT_MS, DUST_RETRY_ATTEMPTS, DUST_RETRY_DELAY_MS, ABANDONED_TX_TIMEOUT_MS, proofTimeoutMessage, submitWithin, type DAppConnector, type DAppConnectorCallbacks, dustGenerationCap, isDroppedFromPool, isDustDoubleSpendRefusal, isFeeShortRefusal, repriceAfterFeeRefusal, priceTransaction, transactionPriceToWire, transactionMismatch, type TransactionStageName } from '@kuiralabs/midnight-cli-core/engine';
-import { type NoticeSink, type WaitSink, sayWhileRunning, secondsText, DustDoubleSpentError, FeeRepricedError, TransactionInvalidatedError, LEDGER_9_FORK_VERSION, type WalletDustLock, type NetworkConfig, createApiError, type RpcHandler, type RpcHandlerContext, type OpenOffer, type SwapLeg, formatWait, OPERATOR_REJECTED_MESSAGE, APPROVAL_UNAVAILABLE_MESSAGE, PRICE_TRANSACTION_METHOD, mayHoldProjectId } from '@kuiralabs/midnight-cli-core';
+import { type ApprovalOptions, promptApproval, createPhaseTracker, type PhaseTracker, toHex, fromHex, getNetworkId, isDustShortage, isSdkInsufficientFundsError, markingEngineCodes, ProofTimeoutError, DEFAULT_FEE_LIMITS, feeLimitRefusal, pendingLimitRefusal, type FeeLimits, assertSpendsNoOfferCoin, NotAnOfferError, describeLeg, decodeSignPayload, signedMessageBytes, DUST_SHORT_WAIT_MS, planDustWait, sleep, type DustWaitPlan, waitForDustGrowth, TX_TTL_MINUTES, PROOF_TIMEOUT_MS, DUST_RETRY_ATTEMPTS, DUST_RETRY_DELAY_MS, ABANDONED_TX_TIMEOUT_MS, proofTimeoutMessage, type DAppConnector, type DAppConnectorCallbacks, dustGenerationCap, isDroppedFromPool, isDustDoubleSpendRefusal, isFeeShortRefusal, repriceAfterFeeRefusal, priceTransaction, transactionPriceToWire, transactionMismatch, type TransactionStageName } from '@kuiralabs/midnight-cli-core/engine';
+import { type NoticeSink, type WaitSink, sayWhileRunning, secondsText, DustDoubleSpentError, FeeRepricedError, TransactionExpiredError, TransactionInvalidatedError, TransactionOutcomeUnknownError, TransactionRefusedError, LEDGER_9_FORK_VERSION, type WalletDustLock, type NetworkConfig, createApiError, type RpcHandler, type RpcHandlerContext, type OpenOffer, type SwapLeg, formatWait, OPERATOR_REJECTED_MESSAGE, APPROVAL_UNAVAILABLE_MESSAGE, PRICE_TRANSACTION_METHOD, mayHoldProjectId } from '@kuiralabs/midnight-cli-core';
 import { dim, roughDust, toDust } from '@kuiralabs/midnight-cli-core/ui';
 import { MidnightBech32m, UnshieldedAddress, ShieldedAddress } from '@midnightntwrk/wallet-sdk/address-format';
 import type { TransactionStage, WalletTransaction } from '@midnightntwrk/wallet-sdk';
@@ -20,6 +20,8 @@ import { offerCoinsFor as offerCoinsOfSeed, readOffer, spentNullifiers } from '.
 import { expiredIntents, feeOnlyRefusals, readDAppTransaction, type DAppTxStage, type FeeCheckTransaction } from './fee-only-check.ts';
 import { PartlySignedTransactionError, assertSignable, signRecipe } from './sign-recipe.ts';
 import { fetchPartialSuccessSegments, type SegmentResult, walletsBelowLedger9 } from '@kuiralabs/midnight-chain';
+import { submitSettled } from './submit-settled.ts';
+import { transactionIdOf } from './transfer.ts';
 export type { DAppConnector, DAppConnectorCallbacks } from '@kuiralabs/midnight-cli-core/engine';
 
 // ── Types ──
@@ -1132,7 +1134,8 @@ export function createDAppConnector(options: DAppConnectorOptions): DAppConnecto
       tracker.start('submitting');
       try {
         // Bounded: against a node that went away the SDK's submit never returns.
-        const txHash = await submitWithin(facade.submitTransaction(sealedTx), { node: networkConfig.node });
+        // A submission the node doesn't settle is waited for until it lands or can no longer land (submitSettled).
+        const txHash = await submitSettled((tx) => facade.submitTransaction(tx), sealedTx, { txId: transactionIdOf(sealedTx), node: networkConfig.node, indexer: networkConfig.indexer, release }, { onWaiting: (line) => notice(dim(`  ${line}`)) });
         tracker.complete();
         // Submitted: its coins are spent, not pending.
         submittingTxs.delete(txHex);
@@ -1142,6 +1145,18 @@ export function createDAppConnector(options: DAppConnectorOptions): DAppConnecto
         return { txHash };
       } catch (submitErr: unknown) {
         tracker.complete();
+        // It may still land: what it booked stays booked (released, a payment could take the same coins and both land),
+        // until the wallet's sync sees it or its time to live passes.
+        if (submitErr instanceof TransactionOutcomeUnknownError) {
+          submittingTxs.delete(txHex);
+          throw submitErr;
+        }
+        // Landed and failed, or expired (its bookings already released): nothing to retry here.
+        if (submitErr instanceof TransactionExpiredError || submitErr instanceof TransactionRefusedError) {
+          await release();
+          releaseDustIfIdle();
+          throw submitErr;
+        }
         // Revert pending tx to release locked dust coins
         await release();
         releaseDustIfIdle();

@@ -4,6 +4,7 @@
 // openWalletSession, through its host's engine, listening for the SDK's
 // warnings from the open until close().
 
+import { nodeAnswered } from '../../../../test-support/node-refusal.ts';
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import * as rx from 'rxjs';
 import { DustAddress, MidnightBech32m, ShieldedAddress, UnshieldedAddress } from '@midnightntwrk/wallet-sdk/address-format';
@@ -250,7 +251,7 @@ describe('wallet session', () => {
   // wallet in this process, reports as the engine does.
   describe('its failures, as the engine reports them', () => {
     it("reports the node's refusal in the node's words, coded by its reason", async () => {
-      const sdkFailure = Effect.runPromise(Effect.fail(new SubmissionError({ message: 'Transaction submission error', cause: new Error('1010: Invalid Transaction: Custom error: 115') })));
+      const sdkFailure = Effect.runPromise(Effect.fail(new SubmissionError({ message: 'Transaction submission error', cause: nodeAnswered('1010: Invalid Transaction: Custom error: 115') })));
       sdkFailure.catch(() => {});
       const { session } = openSession({ bundleOverrides: { submitTransaction: () => sdkFailure } });
       const balanced = await session.balanceTransaction(AGENT_TX);
@@ -265,7 +266,7 @@ describe('wallet session', () => {
 
     it('reports a fee the node refused as too low, which the wallet now prices higher, as FEE_REPRICED, not as a refusal', async () => {
       const refused = () => {
-        const failure = Effect.runPromise(Effect.fail(new SubmissionError({ message: 'Transaction submission error', cause: new Error('1010: Invalid Transaction: Custom error: 138') })));
+        const failure = Effect.runPromise(Effect.fail(new SubmissionError({ message: 'Transaction submission error', cause: nodeAnswered('1010: Invalid Transaction: Custom error: 138') })));
         failure.catch(() => {});
         return failure;
       };
@@ -309,7 +310,7 @@ describe('wallet session', () => {
 // lists every typed error where mn throws it; this one is the rc engine's connector's own).
 describe("a program's wallet session, in the error-code parity table", () => {
   it('reports a spent coin the node refused as STALE_UTXO, exit 6, as before codes were owned per package', async () => {
-    const refusal = Effect.runPromise(Effect.fail(new SubmissionError({ message: 'Transaction submission error', cause: new Error('1010: Invalid Transaction: Custom error: 115') })));
+    const refusal = Effect.runPromise(Effect.fail(new SubmissionError({ message: 'Transaction submission error', cause: nodeAnswered('1010: Invalid Transaction: Custom error: 115') })));
     refusal.catch(() => {});
     const bundle = createBundleStub({ stateFn: () => rx.of(mockState({})), submitTransaction: () => refusal });
     (bundle.facade as unknown as { revert: () => Promise<void> }).revert = async () => {};

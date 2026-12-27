@@ -6,6 +6,7 @@
 //
 // This file loads no engine: the test file that runs it passes one.
 
+import { nodeAnswered } from './node-refusal.ts';
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import * as rx from 'rxjs';
 // The wallet SDK's copy of Effect: its submit runs on it.
@@ -1006,7 +1007,7 @@ export function connectorSuite(engine: ConnectorEngine): void {
         // The wallet SDK runs its Effect submit with Effect.runPromise, which
         // rejects with a FiberFailure: the SubmissionError it failed with, and
         // the node's answer that error wraps, are under a symbol, not `cause`.
-        const nodeAnswer = new Error('1010: Invalid Transaction: Custom error: 139');
+        const nodeAnswer = nodeAnswered('1010: Invalid Transaction: Custom error: 139');
         const sdkFailure = Effect.runPromise(Effect.fail(new engine.SubmissionError({ message: 'Transaction submission error', cause: nodeAnswer })));
         sdkFailure.catch(() => {});
         const bundle = createBundleStub({ submitTransaction: () => sdkFailure });
@@ -1025,7 +1026,7 @@ export function connectorSuite(engine: ConnectorEngine): void {
         ['1010: Invalid Transaction: Custom error: 115', 'STALE_UTXO'],
         ['1010: Invalid Transaction: Custom error: 170', 'INVALID_DUST_PROOF'],
       ])("marks the node's refusal \"%s\" with mn's code %s", async (reason, mnCode) => {
-        const sdkFailure = Effect.runPromise(Effect.fail(new engine.SubmissionError({ message: 'Transaction submission error', cause: new Error(reason) })));
+        const sdkFailure = Effect.runPromise(Effect.fail(new engine.SubmissionError({ message: 'Transaction submission error', cause: nodeAnswered(reason) })));
         sdkFailure.catch(() => {});
         const bundle = createBundleStub({ submitTransaction: () => sdkFailure });
         connector = engine.createDAppConnector({ bundle, networkConfig: TEST_NETWORK_CONFIG, approvalOptions: { ...NO_TERMINAL, approveAll: true }, notice: NO_TERMINAL.notice });
@@ -1093,7 +1094,7 @@ export function connectorSuite(engine: ConnectorEngine): void {
     describe('a fee the node refuses as too low (error 138)', () => {
       /** The SDK's submit failing as it does when the node refuses the Dust payment as short of the fee. */
       const feeRefused = () => {
-        const failure = Effect.runPromise(Effect.fail(new engine.SubmissionError({ message: 'Transaction submission error', cause: new Error('1010: Invalid Transaction: Custom error: 138') })));
+        const failure = Effect.runPromise(Effect.fail(new engine.SubmissionError({ message: 'Transaction submission error', cause: nodeAnswered('1010: Invalid Transaction: Custom error: 138') })));
         failure.catch(() => {});
         return failure;
       };
@@ -1149,7 +1150,7 @@ export function connectorSuite(engine: ConnectorEngine): void {
 
       it('answers Dust another transaction of the wallet spent first (error 196) as DUST_DOUBLE_SPENT, to balance again', async () => {
         const spentFirst = () => {
-          const failure = Effect.runPromise(Effect.fail(new engine.SubmissionError({ message: 'Transaction submission error', cause: new Error('1010: Invalid Transaction: Custom error: 196') })));
+          const failure = Effect.runPromise(Effect.fail(new engine.SubmissionError({ message: 'Transaction submission error', cause: nodeAnswered('1010: Invalid Transaction: Custom error: 196') })));
           failure.catch(() => {});
           return failure;
         };

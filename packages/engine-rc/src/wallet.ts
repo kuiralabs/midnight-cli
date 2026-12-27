@@ -4,8 +4,8 @@
 // themselves before the SDK moved behind the engine.
 
 import { deriveUnshieldedAddress } from './derive-address.ts';
-import { assertSpendsNoOfferCoin, type DAppConnector, type EngineWallet, type OpenedConnector, type PrepWallet, type ServedWalletSession, type ShieldedTransferParams, reportingEngineErrors, getNetworkId, bindCachesToIndexer, describeIndexerChange, saveWalletCache, DUST_SHORT_WAIT_MS, payWhenDustCovers, proveWithin, submitWithin, PROOF_TIMEOUT_MS, DUST_DOUBLE_SPEND_RETRIES, isDroppedFromPool, isDustDoubleSpendRefusal, isFeeShortRefusal, repriceAfterFeeRefusal, repricingStatus, resetFeeMargin } from '@kuiralabs/midnight-cli-core/engine';
-import { readOpenOffers, InsufficientBalanceError, throwIfCancelled, walletDustLock, walletDustLockFile, DustDoubleSpentError, RERUN_DOUBLE_SPENT_STATUS, RERUN_INVALIDATED_STATUS, TransactionInvalidatedError, provingLine, sayWhileRunning } from '@kuiralabs/midnight-cli-core';
+import { assertSpendsNoOfferCoin, type DAppConnector, type EngineWallet, type OpenedConnector, type PrepWallet, type ServedWalletSession, type ShieldedTransferParams, reportingEngineErrors, getNetworkId, bindCachesToIndexer, describeIndexerChange, saveWalletCache, DUST_SHORT_WAIT_MS, payWhenDustCovers, proveWithin, MAX_RETRY_ATTEMPTS, PROOF_TIMEOUT_MS, DUST_DOUBLE_SPEND_RETRIES, isDroppedFromPool, isDustDoubleSpendRefusal, isFeeShortRefusal, repriceAfterFeeRefusal, repricingStatus, resetFeeMargin } from '@kuiralabs/midnight-cli-core/engine';
+import { readOpenOffers, InsufficientBalanceError, throwIfCancelled, walletDustLock, walletDustLockFile, DustDoubleSpentError, RERUN_DOUBLE_SPENT_STATUS, RERUN_INVALIDATED_STATUS, TransactionExpiredError, TransactionInvalidatedError, TransactionOutcomeUnknownError, provingLine, sayWhileRunning } from '@kuiralabs/midnight-cli-core';
 import { trackElapsed } from '@kuiralabs/midnight-cli-core/ui';
 import { spentNullifiers } from './offer-reader.ts';
 import * as ledger from '@midnightntwrk/ledger-v9';
@@ -17,6 +17,7 @@ import { hasDustAvailable, isFacadeSynced, type FacadeBundle, quickSync, startAn
 import { refusedFeeCheck } from './fee-refusal.ts';
 import { awaitDustSpendSeen, pendingDustNonces } from './dust-spend-seen.ts';
 import { ensureDust, executeTransfer, transactionIdOf } from './transfer.ts';
+import { submitSettled } from './submit-settled.ts';
 import { airdropNight } from './airdrop.ts';
 import { registerDust } from './dust-register.ts';
 import { exportDustSnapshot } from './dust-export.ts';
@@ -98,7 +99,7 @@ async function shieldedTransfer(repo: WalletDataRepository, params: ShieldedTran
           progress,
           'Submitting and waiting for finalization (typically 12 to 30s)...',
           // Bounded: against a node that went away the SDK's submit never returns.
-          submitWithin(bundle.facade.submitTransaction(finalized), { txId: transactionIdOf(finalized), node: bundle.nodeUrl, signal }),
+          submitSettled((tx) => bundle.facade.submitTransaction(tx), finalized, { txId: transactionIdOf(finalized), node: bundle.nodeUrl, indexer: bundle.indexerHttpUrl, release: () => bundle.facade.revert(finalized) }, { signal, onWaiting: (line) => progress.update(line) }),
         );
         return String(txId);
       };
@@ -109,6 +110,7 @@ async function shieldedTransfer(repo: WalletDataRepository, params: ShieldedTran
       // still free, at most DUST_DOUBLE_SPEND_RETRIES times.
       const dustLock = walletDustLock(walletDustLockFile(root, network, deriveUnshieldedAddress(seed, network)));
       let doubleSpends = 0;
+      let expiredRebuilds = 0;
       try {
         for (;;) {
           await dustLock.hold({ notice, progress: (line) => progress.update(line) }, signal);
@@ -119,6 +121,14 @@ async function shieldedTransfer(repo: WalletDataRepository, params: ShieldedTran
             try {
               return await submitShielded(finalized);
             } catch (err) {
+              // The node didn't settle it: one that may still land is never built again (it would pay twice); one whose
+              // time to live passed without it can no longer land, and is built again.
+              if (err instanceof TransactionOutcomeUnknownError) throw err;
+              if (err instanceof TransactionExpiredError) {
+                if (expiredRebuilds++ >= MAX_RETRY_ATTEMPTS) throw err;
+                await quickSync(bundle, 'lite');
+                continue;
+              }
               const dropped = isDroppedFromPool(err);
               if (dropped || isDustDoubleSpendRefusal(err)) {
                 if (doubleSpends++ >= DUST_DOUBLE_SPEND_RETRIES) {

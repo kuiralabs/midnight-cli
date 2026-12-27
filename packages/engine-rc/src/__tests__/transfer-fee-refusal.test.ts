@@ -10,11 +10,12 @@ import { Effect } from 'effect';
 import { SubmissionError } from '@midnightntwrk/wallet-sdk/capabilities/submission';
 import { MidnightBech32m, UnshieldedAddress } from '@midnightntwrk/wallet-sdk/address-format';
 import { newFeePricing } from '@kuiralabs/midnight-cli-core/engine';
-import { DustDoubleSpentError, FeeTooLowError, RERUN_DOUBLE_SPENT_STATUS, RERUN_INVALIDATED_STATUS, TransactionInvalidatedError } from '@kuiralabs/midnight-cli-core';
+import { DustDoubleSpentError, FeeTooLowError, RERUN_DOUBLE_SPENT_STATUS, RERUN_INVALIDATED_STATUS, TransactionInvalidatedError, TransactionOutcomeUnknownError } from '@kuiralabs/midnight-cli-core';
 import { NodeClientError } from '@midnightntwrk/wallet-sdk/node-client/effect';
 import { buildAndSubmitTransfer } from '../transfer.ts';
 import { deriveUnshieldedAddress } from '../derive-address.ts';
 import type { FacadeBundle } from '../facade.ts';
+import { nodeAnswered } from '../../../../test-support/node-refusal.ts';
 
 const DUST = 10n ** 15n;
 const T0 = new Date('2026-11-08T06:00:00Z');
@@ -23,9 +24,9 @@ const ONE_PAYMENT = [{ receiverAddress: addressOf(9), amount: 1_000_000n }];
 
 /** The SDK's submit failing as it does when the node refuses the Dust payment as short of the fee. */
 const nodeRefusesFee = (): Promise<never> => nodeRefuses(138);
-/** The SDK's submit failing as it does when the node refuses with `code`: 138 a fee short, 196 Dust another transaction spent first. */
+/** The SDK's submit failing as it does when the node refuses with `code`: 138 a fee short, 196 Dust another transaction spent first; 1013, the author RPC's own code, a transaction already in the pool. */
 const nodeRefuses = (code: number): Promise<never> =>
-  Effect.runPromise(Effect.fail(new SubmissionError({ message: 'Transaction submission error', cause: new Error(`1010: Invalid Transaction: Custom error: ${code}`) })));
+  Effect.runPromise(Effect.fail(new SubmissionError({ message: 'Transaction submission error', cause: nodeAnswered(code >= 1000 ? `${code}: Transaction Already Imported` : `1010: Invalid Transaction: Custom error: ${code}`) })));
 
 /** A synced wallet state whose Dust balance at a time is `dust(at)`. */
 const syncedState = (dust: (at: Date) => bigint) => {
@@ -150,6 +151,22 @@ describe('buildAndSubmitTransfer, when the node refuses the fee as too low', () 
     expect(err).toBeInstanceOf(DustDoubleSpentError);
     expect(err).toMatchObject({ code: 'DUST_DOUBLE_SPENT', rebuilt: 2 });
     expect((err as Error).message).toContain('Another transaction from this wallet spent the same Dust first');
+  });
+});
+
+describe('buildAndSubmitTransfer, when the node answers without settling the submission (already imported, 1013)', () => {
+  it('never builds it again: TX_OUTCOME_UNKNOWN when it cannot wait for it (no identifier or indexer), built and submitted once', async () => {
+    vi.useFakeTimers({ now: T0 });
+    const { bundle, builtWith, facade } = wallet(() => 10n * DUST, 0);
+    facade.submitTransaction.mockImplementation(async () => nodeRefuses(1013));
+    const statuses: string[] = [];
+
+    const err = await transfer(bundle, statuses).catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(TransactionOutcomeUnknownError);
+    expect(err).toMatchObject({ code: 'TX_OUTCOME_UNKNOWN' });
+    expect(builtWith).toEqual([3]);
+    expect(facade.submitTransaction).toHaveBeenCalledTimes(1);
   });
 });
 
