@@ -2,7 +2,7 @@
 
 All notable changes to midnight-wallet-cli will be documented in this file.
 
-## [Unreleased]
+## [0.7.0-rc.1] - 2026-12-27
 
 ### Added
 
