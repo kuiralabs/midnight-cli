@@ -276,8 +276,7 @@ export function createRpcServer(options: RpcServerOptions): RpcServer {
   // Prevent unhandled server-level errors (e.g. port conflict) from crashing
   for (const server of [wss, http]) {
     server.on('error', (err: Error) => {
-      // Callers handle this via the close() method or process-level error handling
-      // We just need to prevent the uncaught exception
+      // A listener keeps an 'error' from throwing out of the process.
       host.notice(`WebSocket server error: ${err.message}`);
     });
   }

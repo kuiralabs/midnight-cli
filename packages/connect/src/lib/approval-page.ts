@@ -131,7 +131,6 @@ export function registrationPage(nonce: string, challenge: string, userHandle: s
   return page(nonce, 'Register a passkey for mn serve', body, { challenge, userHandle, existing }, script);
 }
 
-/** Sends `status` with a JSON body. */
 export function sendJson(response: ServerResponse, status: number, body: unknown): void {
   response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
   response.end(JSON.stringify(body));
