@@ -2,6 +2,12 @@
 
 All notable changes to midnight-wallet-cli will be documented in this file.
 
+## [0.7.0-rc.2] - 2026-12-27
+
+### Fixed
+
+- **The Dust sidecar npm installs is the one built on the ledger-v9 1.0.2 crates.** 0.7.0-rc.1 pinned the `@kuiralabs/dust-sync-*` platform packages at 0.1.0, built on ledger-v9 1.0.0 before the sidecar moved to 1.0.2: the release publishes a platform package only when its version is new on npm, and those versions were not bumped. They are now 0.2.0-rc.0, and the release refuses to start when the sidecar's source changed since the platform packages' version was set and that version is already on npm.
+
 ## [0.7.0-rc.1] - 2026-12-27
 
 ### Added

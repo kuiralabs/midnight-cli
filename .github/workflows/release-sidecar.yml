@@ -10,8 +10,9 @@
 # Each package goes to the dist-tag of its own version: a prerelease version (a
 # `-` in it, e.g. 0.6.0-rc.0) under `next`, so it never becomes `latest`, and a
 # stable one under `latest`. The platform packages (@kuiralabs/dust-sync-<os>-<arch>)
-# and the workspace packages carry their own version (0.1.0), not mn's; one
-# already on npm is not published again. Nothing is published before the
+# and the workspace packages carry their own versions, not mn's; one
+# already on npm is not published again, so a sidecar change needs new platform
+# package versions (the sidecar-version job checks). Nothing is published before the
 # typecheck and the full test suite pass.
 #
 # Auth: OIDC trusted publishing (no long-lived secret) once each package has a
@@ -33,8 +34,23 @@ on:
         default: true
 
 jobs:
+  # Before anything is built: a sidecar change must come with new platform package versions,
+  # or the release would keep the binaries already on npm.
+  sidecar-version:
+    name: sidecar version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/check-sidecar-version.mjs
+
   build-sidecar:
     name: build ${{ matrix.pkg }}
+    needs: sidecar-version
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false # every platform reports its own result; publish needs them all
