@@ -13,6 +13,9 @@ export const RUN_TOOL_METHOD = 'mn_runTool';
 /** The notification a running tool's progress is sent as: params `{ requestId, message }`. */
 export const TOOL_PROGRESS_METHOD = 'mn_progress';
 
+/** The notification that a call waits on its approval page: params `{ requestId, url }`, sent before the wait. */
+export const APPROVAL_PAGE_METHOD = 'mn_approval';
+
 /** The parameters of a call, or a refusal when they are not an object. */
 function toolParamsOf(params: Record<string, unknown>): { name: string; params: Record<string, unknown> } {
   const { name, params: given } = params;
@@ -40,7 +43,7 @@ export function toolRpcHandlers(runner: ToolRunner, approver: ToolApprover): Rec
     const call = toolParamsOf(params);
     const prepared = await runner.prepare(call.name, call.params, { ...(context.signal === undefined ? {} : { signal: context.signal }) });
     if (prepared.approval !== undefined) {
-      const answer = await approver.approve({ tool: prepared.tool, ...prepared.approval }, context.signal);
+      const answer = await approver.approve({ tool: prepared.tool, ...prepared.approval }, context.signal, (url) => context.notify(APPROVAL_PAGE_METHOD, { requestId: context.requestId, url }));
       // The caller went away while the owner was asked: nothing runs.
       throwIfCancelled(context.signal);
       if (answer.answer === 'unavailable') {

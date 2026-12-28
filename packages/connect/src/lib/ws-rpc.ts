@@ -1,7 +1,7 @@
 // JSON-RPC 2.0 over WebSocket server
 // Transport layer for the DApp Connector — dispatches RPC calls to handler functions
 
-import type { IncomingMessage } from 'node:http';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
 import { defineHostSlot, type Host, type APIError, type RpcHandler, type RpcHandlerContext, createApiError } from '@kuiralabs/midnight-cli-core';
 
@@ -167,6 +167,12 @@ export interface RpcServerOptions {
   beforeConnect?: readonly string[];
   /** Called with the origin of each browser connection refused because its origin isn't allowed. */
   onOriginRefused?: (origin: string) => void;
+  /**
+   * Answers a plain HTTP request on the server's port (mn serve's approval
+   * page); returns false for one it doesn't serve, which gets 426 Upgrade
+   * Required, as a WebSocket-only server answers.
+   */
+  httpHandler?: (request: IncomingMessage, response: ServerResponse) => boolean;
   /** Called when a new WebSocket connection is established */
   onConnect?: (connection: RpcConnection) => void;
   /** Called when a connection is closed */
@@ -245,9 +251,13 @@ export function createRpcServer(options: RpcServerOptions): RpcServer {
   // connecting. Loopback alone doesn't keep web pages out: any page the user
   // opens can open ws://localhost:<port>, so a browser's connection is
   // accepted only from an allowed origin.
+  const http = createServer((request, response) => {
+    if (options.httpHandler?.(request, response) === true) return;
+    response.writeHead(426, { 'Content-Type': 'text/plain', Upgrade: 'websocket' });
+    response.end('Upgrade Required');
+  });
   const wss = new WebSocketServer({
-    port,
-    host: '127.0.0.1',
+    server: http,
     verifyClient: (info: { req: IncomingMessage }, accept: (ok: boolean, code?: number, message?: string) => void) => {
       const origin = info.req.headers.origin;
       if (origin === undefined || allowedOrigins.has(origin)) { accept(true); return; }
@@ -256,18 +266,21 @@ export function createRpcServer(options: RpcServerOptions): RpcServer {
     },
   });
   const ready = new Promise<void>((resolve, reject) => {
-    wss.once('listening', () => resolve());
-    wss.once('error', reject);
+    http.once('listening', () => resolve());
+    http.once('error', reject);
   });
+  http.listen(port, '127.0.0.1');
   // A caller that never awaits `ready` must not see an unhandled rejection.
   ready.catch(() => { /* surfaced through `ready` */ });
 
   // Prevent unhandled server-level errors (e.g. port conflict) from crashing
-  wss.on('error', (err: Error) => {
-    // Callers handle this via the close() method or process-level error handling
-    // We just need to prevent the uncaught exception
-    host.notice(`WebSocket server error: ${err.message}`);
-  });
+  for (const server of [wss, http]) {
+    server.on('error', (err: Error) => {
+      // Callers handle this via the close() method or process-level error handling
+      // We just need to prevent the uncaught exception
+      host.notice(`WebSocket server error: ${err.message}`);
+    });
+  }
 
   wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
     const id = `conn_${++host.slot(CONNECTIONS).count}`;
@@ -415,12 +428,15 @@ export function createRpcServer(options: RpcServerOptions): RpcServer {
     }
     connections.clear();
 
-    return new Promise<void>((resolve, reject) => {
+    await new Promise<void>((resolve, reject) => {
       wss.close((err) => {
         if (err) reject(err);
         else resolve();
       });
     });
+    // A page's keep-alive connection would hold the port open.
+    http.closeAllConnections();
+    await new Promise<void>((resolve) => { http.close(() => resolve()); });
   }
 
   return { wss, connections, ready, close };

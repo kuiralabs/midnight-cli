@@ -12,7 +12,9 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { WebSocket } from 'ws';
 import { CancelledError } from '@kuiralabs/midnight-cli-core';
-import { commandToolApprover, localToolApprover, runToolOnSigner, SignerCallError, SignerNotRunningError, terminalToolApprover } from '@kuiralabs/midnight-connect';
+import { commandToolApprover, localToolApprover, pageToolApprover, runToolOnSigner, SignerCallError, SignerNotRunningError, terminalToolApprover, verifyRegistration, writePasskeys } from '@kuiralabs/midnight-connect';
+import { softwareAuthenticator } from '../../test-support/software-authenticator.ts';
+import { browse, pageData } from '../../test-support/local-page.ts';
 import { runCli } from '../../test-support/run-cli.ts';
 import { closedPort } from '../../test-support/closed-port.ts';
 import { startRefusingEndpoint, startSilentNetwork } from '../../test-support/stand-in-indexer.ts';
@@ -28,7 +30,7 @@ const signers: TestSigner[] = [];
 beforeAll(async () => {
   home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mn-signer-home-')));
   const env = { MN_PASSPHRASE: PASSPHRASE };
-  for (const name of ['alice', 'bob', 'carol', 'dave', 'erin', 'frank']) expect((await runCli(home, ['wallet', 'generate', name, '--json'], { env })).status).toBe(0);
+  for (const name of ['alice', 'bob', 'carol', 'dave', 'erin', 'frank', 'gina']) expect((await runCli(home, ['wallet', 'generate', name, '--json'], { env })).status).toBe(0);
   expect((await runCli(home, ['wallet', 'use', 'alice'], { env })).status).toBe(0);
 }, 120_000);
 
@@ -291,6 +293,64 @@ describe('mn_runTool with --approve-local', () => {
     expect(prompter.questions[0]).toContain('preview');
     expect(answer.error).toMatchObject({ data: { mnCode: 'APPROVAL_REFUSED' } });
     local.ws.close();
+  });
+});
+
+describe('mn_runTool with the approval page (--approver page)', () => {
+  /** A passkey registered under the test's home, as mn serve passkey add keeps one. */
+  function registered(): ReturnType<typeof softwareAuthenticator> {
+    const authenticator = softwareAuthenticator();
+    const challenge = Buffer.alloc(32, 7);
+    const credential = verifyRegistration(authenticator.register(challenge, { rpId: 'localhost', origin: 'http://localhost:1' }), challenge, { rpId: 'localhost', origin: 'http://localhost:1' });
+    writePasskeys(path.join(home, '.midnight'), PASSPHRASE, [{ ...credential, name: 'test', addedAt: new Date().toISOString() }]);
+    return authenticator;
+  }
+  const pageSigner = () => signer(null, (_host, port) => pageToolApprover({ root: path.join(home, '.midnight'), passphrase: PASSPHRASE, port }));
+
+  it('tells the caller the page with mn_approval before it waits, and runs the write once the passkey approves it there', async () => {
+    const authenticator = registered();
+    try {
+      const { port } = await pageSigner();
+      const local = await client(port);
+      local.ws.send(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'mn_runTool', params: { name: 'midnight_wallet_remove', params: { name: 'gina' } } }));
+      await expect.poll(() => local.messages.find((m) => m.method === 'mn_approval'), { timeout: 30_000 }).toBeDefined();
+      const notice = local.messages.find((m) => m.method === 'mn_approval')!;
+      expect(notice.params).toEqual({ requestId: 1, url: expect.stringMatching(new RegExp(`^http://localhost:${port}/approve/`)) });
+      const url = notice.params!.url as string;
+      const page = await browse(url);
+      expect(page.text).toContain('Remove wallet gina');
+      const assertion = authenticator.assert(Buffer.from(pageData(page.text).challenge, 'base64url'), { rpId: 'localhost', origin: `http://localhost:${port}` });
+      expect((await browse(url, 'POST', { assertion })).status).toBe(200);
+      await expect.poll(() => local.messages.some((m) => m.id === 1), { timeout: 60_000 }).toBe(true);
+      expect(local.messages.find((m) => m.id === 1)).toMatchObject({ result: { wallet: 'gina', removed: true } });
+      expect(fs.existsSync(walletFile('gina'))).toBe(false);
+      local.ws.close();
+    } finally {
+      writePasskeys(path.join(home, '.midnight'), PASSPHRASE, []);
+    }
+  });
+
+  it('refuses a write refused on the page as APPROVAL_REFUSED; runToolOnSigner told the page', async () => {
+    registered();
+    try {
+      const { port } = await pageSigner();
+      let url: string | undefined;
+      const call = runToolOnSigner(port, 'midnight_wallet_remove', { name: 'carol' }, { onApprovalPage: (u) => { url = u; } }).catch((err: unknown) => err);
+      await expect.poll(() => url, { timeout: 30_000 }).toBeDefined();
+      expect((await browse(url!.replace('/approve/', '/refuse/'), 'POST', {})).status).toBe(200);
+      const refused = await call;
+      expect(refused).toBeInstanceOf(SignerCallError);
+      expect(refused).toMatchObject({ code: 'APPROVAL_REFUSED', message: expect.stringContaining("midnight_wallet_remove was refused on mn serve's approval page") });
+      expect(fs.existsSync(walletFile('carol'))).toBe(true);
+    } finally {
+      writePasskeys(path.join(home, '.midnight'), PASSPHRASE, []);
+    }
+  });
+
+  it('with no passkey registered, refuses a write on preview as APPROVAL_UNAVAILABLE, naming mn serve passkey add', async () => {
+    const { port } = await pageSigner();
+    const refused = await runToolOnSigner(port, 'midnight_transfer', { to: 'bob', amount: '1', network: 'preview', node: 'ws://127.0.0.1:1', 'indexer-ws': 'ws://127.0.0.1:1/api/v4/graphql/ws', 'proof-server': 'http://127.0.0.1:1' }).catch((err: unknown) => err);
+    expect(refused).toMatchObject({ code: 'APPROVAL_UNAVAILABLE', message: expect.stringContaining('mn serve passkey add') });
   });
 });
 

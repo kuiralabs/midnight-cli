@@ -58,7 +58,8 @@ describe('serve --approver / --approve-command / --approve-local', () => {
   });
 
   it.each([
-    [['--approver', 'page'], 'Unknown approver "page": pass --approver terminal or --approver command'],
+    [['--approver', 'phone'], 'Unknown approver "phone": pass --approver terminal, --approver command, --approver page'],
+    [['--approver', 'page', '--approve-command', 'true'], '--approve-command is for --approver command, not --approver page.'],
     [['--approver', 'command'], '--approver command needs the command: --approve-command "<command>"'],
     [['--approver', 'command', '--approve-command', ' '], '--approver command needs the command'],
     [['--approver', 'terminal', '--approve-command', 'true'], '--approve-command is for --approver command, not --approver terminal.'],
@@ -73,9 +74,28 @@ describe('serve --approver / --approve-command / --approve-local', () => {
     [['--approve-command', 'true']],
     [['--approver', 'command', '--approve-command', 'true']],
     [['--approve-local', '--network', 'undeployed']],
+    [['--approver', 'page']],
   ])('takes %j and goes on to load the wallet', async (flags) => {
     const err = await cliCall(serveCommand, parseArgs(['serve', ...flags, '--wallet', '/nonexistent/wallet.json'])).catch((e: unknown) => e);
     expect(err).not.toBeInstanceOf(UsageError);
     expect((err as Error).message).toContain('/nonexistent/wallet.json');
+  });
+});
+
+describe('serve subcommands', () => {
+  it('refuses one it does not have', async () => {
+    const err = await cliCall(serveCommand, parseArgs(['serve', 'start'])).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(UsageError);
+    expect((err as Error).message).toContain('Unknown serve subcommand "start": serve takes none, or passkey add|list|remove');
+  });
+
+  it('refuses a passkey action it does not have', async () => {
+    const err = await cliCall(serveCommand, parseArgs(['serve', 'passkey', 'rename'])).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(UsageError);
+    expect((err as Error).message).toContain('midnight serve passkey add [--name <name>] | list | remove <id>');
+  });
+
+  it('takes --name for passkey only', () => {
+    expect(findUnknownFlags(parseArgs(['serve', 'passkey', 'add', '--name', 'laptop']), installedCommands)).toEqual([]);
   });
 });

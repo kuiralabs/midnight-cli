@@ -4,7 +4,7 @@
 
 import { WebSocket } from 'ws';
 import { CancelledError, DEFAULT_SERVE_PORT } from '@kuiralabs/midnight-cli-core';
-import { RUN_TOOL_METHOD, TOOL_PROGRESS_METHOD } from './tool-rpc.ts';
+import { APPROVAL_PAGE_METHOD, RUN_TOOL_METHOD, TOOL_PROGRESS_METHOD } from './tool-rpc.ts';
 
 /** JSON-RPC's code for a method the server doesn't have. */
 const METHOD_NOT_FOUND = -32601;
@@ -41,13 +41,15 @@ export interface SignerCallOptions {
   readonly signal?: AbortSignal;
   /** Each message the tool's spinners say while it runs in the signer. */
   readonly onProgress?: (message: string) => void;
+  /** The page the call waits on for the owner's approval (mn serve --approver page), told before the wait. */
+  readonly onApprovalPage?: (url: string) => void;
 }
 
 /** What an answer from the signer holds. */
 interface RpcAnswer {
   readonly id?: unknown;
   readonly method?: unknown;
-  readonly params?: { readonly requestId?: unknown; readonly message?: unknown };
+  readonly params?: { readonly requestId?: unknown; readonly message?: unknown; readonly url?: unknown };
   readonly result?: unknown;
   readonly error?: { readonly code?: unknown; readonly message?: unknown; readonly data?: { readonly code?: unknown; readonly mnCode?: unknown } };
 }
@@ -59,7 +61,7 @@ interface RpcAnswer {
  * tool failed, and CancelledError when `options.signal` aborted.
  */
 export function runToolOnSigner(port: number, name: string, params: Readonly<Record<string, unknown>>, options: SignerCallOptions = {}): Promise<Record<string, unknown>> {
-  const { signal, onProgress } = options;
+  const { signal, onProgress, onApprovalPage } = options;
   if (signal?.aborted === true) return Promise.reject(new CancelledError());
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(`ws://127.0.0.1:${port}`);
@@ -88,6 +90,10 @@ export function runToolOnSigner(port: number, name: string, params: Readonly<Rec
       }
       if (answer.method === TOOL_PROGRESS_METHOD) {
         if (answer.params?.requestId === 1 && typeof answer.params.message === 'string') onProgress?.(answer.params.message);
+        return;
+      }
+      if (answer.method === APPROVAL_PAGE_METHOD) {
+        if (answer.params?.requestId === 1 && typeof answer.params.url === 'string') onApprovalPage?.(answer.params.url);
         return;
       }
       if (answer.id !== 1) return;

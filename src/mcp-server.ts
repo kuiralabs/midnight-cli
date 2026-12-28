@@ -6,6 +6,7 @@
 // approve each write.
 // Launch: midnight-wallet-mcp (or: node dist/mcp-server.js)
 
+import { randomUUID } from 'node:crypto';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import {
@@ -115,7 +116,7 @@ async function callTool(request: CallToolRequest, extra: RequestHandlerExtra<Ser
     assertKnownParams(tool, params);
     assertParamTypes(tool, params);
     if (signer === null) throw new Error('The MCP server took a call before it read its signer\'s port');
-    const result = await runToolOnSigner(signer, name, params, signerCall(request.params._meta?.progressToken, extra));
+    const result = await runToolOnSigner(signer, name, params, signerCall(name, request.params._meta?.progressToken, extra));
     return {
       content: [{ type: 'text' as const, text: JSON.stringify(stamp(result), null, 2) }],
     };
@@ -129,16 +130,27 @@ async function callTool(request: CallToolRequest, extra: RequestHandlerExtra<Ser
  * (the connection to the signer is closed, which stops the tool there), and
  * when the client asked for progress (a progress token), each message the
  * tool's spinners say goes to it as a progress notification. A message the
- * same as the one before is not sent again.
+ * same as the one before is not sent again. When the signer puts the call on
+ * its approval page, a client that takes URL elicitation is sent there, so the
+ * person opens it; the approval itself comes from the page, never from here.
  */
-function signerCall(progressToken: ProgressToken | undefined, extra: RequestHandlerExtra<ServerRequest, ServerNotification>): SignerCallOptions {
+function signerCall(tool: string, progressToken: ProgressToken | undefined, extra: RequestHandlerExtra<ServerRequest, ServerNotification>): SignerCallOptions {
   // Cancelled by the client, or when the client goes away.
   const signal = AbortSignal.any([extra.signal, clientGone.signal]);
-  if (progressToken === undefined) return { signal };
+  const onApprovalPage = (url: string): void => {
+    if (server.getClientCapabilities()?.elicitation?.url === undefined) return;
+    // Opening the page is a courtesy: the call waits on the page whatever the client answers.
+    server.elicitInput(
+      { mode: 'url', url, elicitationId: randomUUID(), message: `mn serve asks you to approve ${tool} on its approval page.` },
+      { signal, relatedRequestId: extra.requestId },
+    ).catch(() => {});
+  };
+  if (progressToken === undefined) return { signal, onApprovalPage };
   let progress = 0;
   let last: string | undefined;
   return {
     signal,
+    onApprovalPage,
     onProgress: (message) => {
       if (message === last) return;
       last = message;

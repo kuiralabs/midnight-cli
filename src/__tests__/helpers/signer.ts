@@ -7,7 +7,7 @@
 
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
-import { ownServePayer, createRpcServer, terminalToolApprover, toolRpcHandlers, type RpcServer, type ToolApprover } from '@kuiralabs/midnight-connect';
+import { ownServePayer, createRpcServer, terminalToolApprover, toolRpcHandlers, type PageApprover, type RpcServer, type ToolApprover } from '@kuiralabs/midnight-connect';
 import { MIDNIGHT_DIR, type Prompter, settingsFromEnvironment } from '@kuiralabs/midnight-cli-core';
 import { installedCommands } from '../../lib/installed-commands.ts';
 import { createToolRunner } from '../../lib/mcp/tool-runner.ts';
@@ -28,8 +28,8 @@ export interface TestSignerOptions {
   readonly prompter?: Prompter | null;
   /** Browser origins the server lets connect (for the DApp connector). */
   readonly allowedOrigins?: readonly string[];
-  /** Its approver, given its host; the terminal approver over `prompter` when left out. */
-  readonly approver?: (host: Parameters<typeof terminalToolApprover>[0]) => ToolApprover;
+  /** Its approver, given its host and the port it listens on; the terminal approver over `prompter` when left out. */
+  readonly approver?: (host: Parameters<typeof terminalToolApprover>[0], port: number) => ToolApprover;
 }
 
 /** A prompter at a terminal that answers each question with the next of `answers` (the last one again once they run out), keeping the questions. */
@@ -50,8 +50,13 @@ export async function startSigner({ home, env = {}, prompter = null, allowedOrig
     paths: () => ({ stateRoot: join(home, MIDNIGHT_DIR), home }),
     prompter,
   });
-  const tools = toolRpcHandlers(createToolRunner(installedCommands, { host, payer: ownServePayer }), approver(host));
-  const server = createRpcServer({ host, port: 0, handlers: tools, beforeConnect: Object.keys(tools), allowedOrigins });
+  // The approver is made once the port is known (a page approver serves its pages there).
+  let made: (ToolApprover & { httpHandler?: PageApprover['httpHandler'] }) | undefined;
+  const late: ToolApprover = { get where() { return made!.where; }, approve: (request, signal, onPage) => made!.approve(request, signal, onPage) };
+  const tools = toolRpcHandlers(createToolRunner(installedCommands, { host, payer: ownServePayer }), late);
+  const server = createRpcServer({ host, port: 0, handlers: tools, beforeConnect: Object.keys(tools), allowedOrigins, httpHandler: (request, response) => made?.httpHandler?.(request, response) ?? false });
   await server.ready;
-  return { port: (server.wss.address() as AddressInfo).port, server, close: () => server.close() };
+  const port = (server.wss.address() as AddressInfo).port;
+  made = approver(host, port);
+  return { port, server, close: () => server.close() };
 }

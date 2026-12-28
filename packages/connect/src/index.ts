@@ -12,6 +12,10 @@ export { probeServe, probeServeNetwork, reuseServeOrStartAnother, type ServeHand
 export { ServeNotReusableError, startServeOrReuse } from './lib/serve-on-port.ts';
 export { originOfPage } from './lib/allowed-origins.ts';
 export { createRpcServer, type JsonRpcRequest, type RpcConnection, type RpcServer, type RpcServerOptions } from './lib/ws-rpc.ts';
-export { RUN_TOOL_METHOD, TOOL_PROGRESS_METHOD, toolRpcHandlers } from './lib/tool-rpc.ts';
+export { APPROVAL_PAGE_METHOD, RUN_TOOL_METHOD, TOOL_PROGRESS_METHOD, toolRpcHandlers } from './lib/tool-rpc.ts';
+export { guardLocalPage, PAGE_RP_ID, pageOrigin, pageToolApprover, type PageApprover, type PageApproverOptions } from './lib/page-approver.ts';
+export { hasPasskeys, PASSKEYS_FILENAME, readPasskeys, writePasskeys, type RegisteredPasskey } from './lib/passkeys.ts';
+export { registerPasskey, REGISTRATION_TIMEOUT_MS, type PasskeyRegistrationOptions } from './lib/passkey-registration.ts';
+export { ES256, verifyAssertion, verifyRegistration, WebAuthnError, type AssertionResponse, type PasskeyCredential, type RegistrationResponse, type RelyingParty } from './lib/webauthn.ts';
 export { approvalRequestJson, commandToolApprover, LOCAL_NETWORK, localToolApprover, terminalToolApprover, type ToolApprovalAnswer, type ToolApprovalRequest, type ToolApprover } from './lib/tool-approvers.ts';
 export { runToolOnSigner, SignerCallError, type SignerCallOptions, SignerNotRunningError } from './lib/signer-client.ts';

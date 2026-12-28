@@ -5,17 +5,68 @@
 
 import { type ParsedArgs, getFlag, getFlagValues, hasFlag, rejectNoCacheForWrites, resolveNetwork, applyEndpointOverrides, type DAppConnector, type DAppConnectorCallbacks, OPERATOR_REJECTED_MESSAGE, type PhaseTiming, DEFAULT_SERVE_PORT, shieldedSyncEnabled, parseFeeLimits, describeApprovalPolicy, type CallContext, UsageError, throwIfCancelled } from '@kuiralabs/midnight-cli-core';
 import { header, divider, formatAddress, bold, dim, teal, green, red, yellow, type Spinner } from '@kuiralabs/midnight-cli-core/ui';
-import { resolveWalletPath, unlockWallet } from '@kuiralabs/midnight-wallet';
+import { resolveWalletPath, unlockPassphrase, unlockWallet } from '@kuiralabs/midnight-wallet';
 import { assertEndpointsReachable, endpointsOf } from '@kuiralabs/midnight-chain';
 import { createRpcServer, ORIGIN_RISK, type RpcServer } from '../lib/ws-rpc.ts';
 import { RUN_TOOL_METHOD, toolRpcHandlers } from '../lib/tool-rpc.ts';
 import { commandToolApprover, LOCAL_NETWORK, localToolApprover, terminalToolApprover, type ToolApprover } from '../lib/tool-approvers.ts';
+import { pageToolApprover, type PageApprover } from '../lib/page-approver.ts';
+import { readPasskeys, writePasskeys } from '../lib/passkeys.ts';
+import { registerPasskey } from '../lib/passkey-registration.ts';
+import { openBrowser } from '../lib/open-browser.ts';
 import { approveAllBrowserWarning, serveHeaderLines } from '../lib/serve-header.ts';
 import { parseAllowedOrigins } from '../lib/allowed-origins.ts';
 import { isPortInUse } from '../lib/serve-manager.ts';
 import { ServeNotReusableError } from '../lib/serve-on-port.ts';
 
+/** mn serve passkey add|list|remove: the passkeys that approve agents' writes on serve's page. Each asks for mn's passphrase, under which they are kept sealed. */
+async function servePasskey(args: ParsedArgs, ctx: CallContext): Promise<void> {
+  const action = args.positionals[0];
+  const root = ctx.config.paths.stateRoot;
+  if (action !== 'add' && action !== 'list' && action !== 'remove') {
+    throw new UsageError('Usage: midnight serve passkey add [--name <name>] | list | remove <id>');
+  }
+  const passphrase = await unlockPassphrase(ctx.host, root, { signal: ctx.signal });
+
+  if (action === 'list') {
+    const passkeys = readPasskeys(root, passphrase).map(({ id, name, addedAt, signCount }) => ({ id, name, addedAt, signCount }));
+    ctx.output.result({ passkeys });
+    for (const p of passkeys) ctx.output.stderr(`  ${bold(p.name)}  ${dim(p.id)}  ${dim(`added ${p.addedAt}`)}\n`);
+    if (passkeys.length === 0) ctx.output.stderr(dim('  No passkey registered. Add one: midnight serve passkey add') + '\n');
+    return;
+  }
+
+  if (action === 'remove') {
+    const id = args.positionals[1];
+    if (id === undefined) throw new UsageError('Name the passkey to remove by its id: midnight serve passkey remove <id> (midnight serve passkey list shows them)');
+    const kept = readPasskeys(root, passphrase);
+    const matching = kept.filter((p) => p.id === id || p.id.startsWith(id));
+    if (matching.length !== 1) throw new UsageError(matching.length === 0 ? `No registered passkey has id ${id} (midnight serve passkey list)` : `More than one passkey's id starts with ${id}: give more of it`);
+    writePasskeys(root, passphrase, kept.filter((p) => p !== matching[0]));
+    ctx.output.result({ removed: matching[0]!.id, name: matching[0]!.name });
+    ctx.output.stderr(`  Removed passkey ${bold(matching[0]!.name)}: it no longer approves anything.\n`);
+    return;
+  }
+
+  const name = getFlag(args, 'name') ?? `passkey added ${new Date().toISOString().slice(0, 10)}`;
+  const passkey = await registerPasskey({
+    root, passphrase, name, signal: ctx.signal,
+    onUrl: (url) => {
+      ctx.output.stderr(`\n  Register a passkey in your browser: ${bold(teal(url))}\n`);
+      ctx.output.stderr(dim('  (It opens there now; otherwise open it yourself. Waiting up to 5 minutes; Ctrl+C stops.)') + '\n');
+      openBrowser(url);
+    },
+  });
+  ctx.output.result({ added: passkey.id, name: passkey.name });
+  ctx.output.stderr(`\n  Passkey ${bold(passkey.name)} registered. Start mn serve with --approver page to approve agents' writes with it.\n\n`);
+}
+
 export default async function serveCommand(args: ParsedArgs, ctx: CallContext): Promise<void> {
+  if (args.subcommand === 'passkey') {
+    await servePasskey(args, ctx);
+    return;
+  }
+  if (args.subcommand !== undefined) throw new UsageError(`Unknown serve subcommand "${args.subcommand}": serve takes none, or passkey add|list|remove`);
   rejectNoCacheForWrites(args);
   // ── Parse args ──
 
@@ -86,6 +137,9 @@ export default async function serveCommand(args: ParsedArgs, ctx: CallContext): 
   }
   if (ctx.tools !== undefined) {
     ctx.output.stderr(dim(`  ${toolApprovalLine(toolApproval)}`) + '\n');
+    if (toolApproval.approver === 'page' && readPasskeys(root, await unlockPassphrase(ctx.host, root, { signal: ctx.signal })).length === 0) {
+      ctx.output.stderr('  ' + yellow(`No passkey is registered: writes on ${LOCAL_NETWORK} approve with a click on the page; others are refused. Register one: midnight serve passkey add`) + '\n');
+    }
   }
   ctx.output.stderr('\n');
 
@@ -182,11 +236,18 @@ export default async function serveCommand(args: ParsedArgs, ctx: CallContext): 
     // ── Start WebSocket server ──
 
     // The signer: an MCP server's tool calls run here, each write once its approver says yes.
-    const tools = ctx.tools === undefined ? {} : toolRpcHandlers(ctx.tools, toolApproverFor(toolApproval, ctx.host));
+    const page = toolApproval.approver === 'page'
+      ? pageToolApprover({
+        root, port, passphrase: await unlockPassphrase(ctx.host, root, { signal: ctx.signal }),
+        onPage: (url, request) => { ctx.output.stderr(`  ${dim(`[${timestamp()}]`)} ${request.tool} on ${request.network} waits for approval: ${bold(teal(url))}\n`); },
+      })
+      : undefined;
+    const tools = ctx.tools === undefined ? {} : toolRpcHandlers(ctx.tools, toolApproverFor(toolApproval, ctx.host, page));
     server = createRpcServer({
       host: ctx.host,
       port,
       handlers: { ...connector.handlers, ...tools },
+      ...(page === undefined ? {} : { httpHandler: page.httpHandler }),
       beforeConnect: Object.keys(tools),
       allowedOrigins,
       onOriginRefused: (origin) => {
@@ -308,19 +369,19 @@ export default async function serveCommand(args: ParsedArgs, ctx: CallContext): 
 
 /** Who approves agents' tool calls: `--approver`, its command, and `--approve-local`. */
 interface ToolApprovalChoice {
-  readonly approver: 'terminal' | 'command';
+  readonly approver: 'terminal' | 'command' | 'page';
   readonly command?: string;
   readonly approveLocal: boolean;
 }
 
-const APPROVERS = ['terminal', 'command'] as const;
+const APPROVERS = ['terminal', 'command', 'page'] as const;
 
 /** The tool approval the flags ask for: the terminal unless `--approve-command` names a command. */
 function parseToolApproval(args: ParsedArgs): ToolApprovalChoice {
   const named = getFlag(args, 'approver');
   const command = getFlag(args, 'approve-command');
   if (named !== undefined && !(APPROVERS as readonly string[]).includes(named)) {
-    throw new UsageError(`Unknown approver "${named}": pass --approver ${APPROVERS.join(' or --approver ')}`);
+    throw new UsageError(`Unknown approver "${named}": pass --approver ${APPROVERS.join(', --approver ')}`);
   }
   const approver = (named ?? (command === undefined ? 'terminal' : 'command')) as ToolApprovalChoice['approver'];
   if (approver === 'command' && (command === undefined || command.trim() === '')) {
@@ -332,14 +393,16 @@ function parseToolApproval(args: ParsedArgs): ToolApprovalChoice {
   return { approver, ...(approver === 'command' ? { command: command! } : {}), approveLocal: hasFlag(args, 'approve-local') };
 }
 
-function toolApproverFor(choice: ToolApprovalChoice, host: CallContext['host']): ToolApprover {
-  const approver = choice.approver === 'command' ? commandToolApprover(choice.command!) : terminalToolApprover(host);
+function toolApproverFor(choice: ToolApprovalChoice, host: CallContext['host'], page: PageApprover | undefined): ToolApprover {
+  const approver = choice.approver === 'command' ? commandToolApprover(choice.command!) : page ?? terminalToolApprover(host);
   return choice.approveLocal ? localToolApprover(approver) : approver;
 }
 
 /** What serve's header says of agents' tool calls. */
 function toolApprovalLine(choice: ToolApprovalChoice): string {
-  const asked = choice.approver === 'command' ? `put to the approve command (${choice.command})` : 'asked at this terminal';
+  const asked = choice.approver === 'command' ? `put to the approve command (${choice.command})`
+    : choice.approver === 'page' ? 'approved with your passkey on a page this serve shows (its URL appears here)'
+      : 'asked at this terminal';
   const local = choice.approveLocal ? `, except on ${LOCAL_NETWORK} (--approve-local: run without asking)` : '';
   return `Agents' tools (MCP) run here: each write is ${asked}${local}, whatever the flags above`;
 }

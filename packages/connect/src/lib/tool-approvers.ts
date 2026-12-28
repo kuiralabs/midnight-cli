@@ -1,6 +1,7 @@
 // Who answers an agent's tool call at mn serve, the signer: the owner at serve's
-// terminal, or a command the owner named (a host's own approval system), and,
-// with --approve-local, nobody for a write on the local network.
+// terminal, a command the owner named (a host's own approval system), or the
+// owner's passkey on serve's page (page-approver.ts), and, with
+// --approve-local, nobody for a write on the local network.
 
 import { spawn } from 'node:child_process';
 import type { Host, ToolApproval } from '@kuiralabs/midnight-cli-core';
@@ -21,8 +22,12 @@ export type ToolApprovalAnswer =
 export interface ToolApprover {
   /** Where the owner answers, as a refusal names it: "at mn serve's terminal". */
   readonly where: string;
-  /** Asks about `request`; `signal` aborts when the caller goes away, and the answer is then not used. */
-  approve(request: ToolApprovalRequest, signal?: AbortSignal): Promise<ToolApprovalAnswer>;
+  /**
+   * Asks about `request`; `signal` aborts when the caller goes away, and the
+   * answer is then not used. An approver that asks on a page calls `onPage`
+   * with its URL before it waits.
+   */
+  approve(request: ToolApprovalRequest, signal?: AbortSignal, onPage?: (url: string) => void): Promise<ToolApprovalAnswer>;
 }
 
 /** The network whose writes `localToolApprover` runs without asking: test value only. */
@@ -101,6 +106,6 @@ export function commandToolApprover(command: string): ToolApprover {
 export function localToolApprover(inner: ToolApprover): ToolApprover {
   return {
     where: inner.where,
-    approve: (request, signal) => request.network === LOCAL_NETWORK ? Promise.resolve({ answer: 'approve' }) : inner.approve(request, signal),
+    approve: (request, signal, onPage) => request.network === LOCAL_NETWORK ? Promise.resolve({ answer: 'approve' }) : inner.approve(request, signal, onPage),
   };
 }

@@ -83,6 +83,7 @@ export interface RpcServerOptions {
     allowedOrigins?: readonly string[];
     beforeConnect?: readonly string[];
     onOriginRefused?: (origin: string) => void;
+    httpHandler?: (request: IncomingMessage, response: ServerResponse) => boolean;
     onConnect?: (connection: RpcConnection) => void;
     onDisconnect?: (connection: RpcConnection) => void;
     onRequest?: (connection: RpcConnection, request: JsonRpcRequest) => void;
@@ -91,9 +92,70 @@ export interface RpcServerOptions {
         code?: string;
     }, metadata?: Record<string, unknown>) => void;
 }
+export declare const APPROVAL_PAGE_METHOD = "mn_approval";
 export declare const RUN_TOOL_METHOD = "mn_runTool";
 export declare const TOOL_PROGRESS_METHOD = "mn_progress";
 export declare function toolRpcHandlers(runner: ToolRunner, approver: ToolApprover): Record<string, RpcHandler>;
+export declare function guardLocalPage(request: IncomingMessage, response: ServerResponse, port: number): boolean;
+export declare const PAGE_RP_ID = "localhost";
+export declare const pageOrigin: (port: number) => string;
+export declare function pageToolApprover(options: PageApproverOptions): PageApprover;
+export interface PageApprover extends ToolApprover {
+    readonly httpHandler: (request: IncomingMessage, response: ServerResponse) => boolean;
+    readonly pending: () => string[];
+}
+export interface PageApproverOptions {
+    readonly root: string;
+    readonly passphrase: string;
+    readonly port: number;
+    readonly onPage?: (url: string, request: ToolApprovalRequest) => void;
+}
+export declare function hasPasskeys(root: string): boolean;
+export declare const PASSKEYS_FILENAME = "passkeys.json";
+export declare function readPasskeys(root: string, passphrase: string): RegisteredPasskey[];
+export declare function writePasskeys(root: string, passphrase: string, passkeys: readonly RegisteredPasskey[]): void;
+export interface RegisteredPasskey extends PasskeyCredential {
+    readonly name: string;
+    readonly addedAt: string;
+}
+export declare function registerPasskey(options: PasskeyRegistrationOptions): Promise<RegisteredPasskey>;
+export declare const REGISTRATION_TIMEOUT_MS: number;
+export interface PasskeyRegistrationOptions {
+    readonly root: string;
+    readonly passphrase: string;
+    readonly name: string;
+    readonly onUrl: (url: string) => void;
+    readonly signal?: AbortSignal;
+    readonly timeoutMs?: number;
+}
+export declare const ES256 = -7;
+export declare function verifyAssertion(response: AssertionResponse, challenge: Uint8Array, rp: RelyingParty, credentials: readonly PasskeyCredential[]): PasskeyCredential;
+export declare function verifyRegistration(response: RegistrationResponse, challenge: Uint8Array, rp: RelyingParty): PasskeyCredential;
+export declare class WebAuthnError extends Error {
+    readonly name = "WebAuthnError";
+}
+export interface AssertionResponse {
+    readonly id: string;
+    readonly clientDataJSON: string;
+    readonly authenticatorData: string;
+    readonly signature: string;
+}
+export interface PasskeyCredential {
+    readonly id: string;
+    readonly publicKey: string;
+    readonly signCount: number;
+}
+export interface RegistrationResponse {
+    readonly id: string;
+    readonly clientDataJSON: string;
+    readonly authenticatorData: string;
+    readonly publicKey: string;
+    readonly publicKeyAlgorithm: number;
+}
+export interface RelyingParty {
+    readonly rpId: string;
+    readonly origin: string;
+}
 export declare function approvalRequestJson(request: ToolApprovalRequest): string;
 export declare function commandToolApprover(command: string): ToolApprover;
 export declare const LOCAL_NETWORK = "undeployed";
@@ -113,7 +175,7 @@ export interface ToolApprovalRequest extends ToolApproval {
 }
 export interface ToolApprover {
     readonly where: string;
-    approve(request: ToolApprovalRequest, signal?: AbortSignal): Promise<ToolApprovalAnswer>;
+    approve(request: ToolApprovalRequest, signal?: AbortSignal, onPage?: (url: string) => void): Promise<ToolApprovalAnswer>;
 }
 export declare function runToolOnSigner(port: number, name: string, params: Readonly<Record<string, unknown>>, options?: SignerCallOptions): Promise<Record<string, unknown>>;
 export declare class SignerCallError extends Error {
@@ -123,6 +185,7 @@ export declare class SignerCallError extends Error {
 export interface SignerCallOptions {
     readonly signal?: AbortSignal;
     readonly onProgress?: (message: string) => void;
+    readonly onApprovalPage?: (url: string) => void;
 }
 export declare class SignerNotRunningError extends Error {
     readonly code = "SIGNER_NOT_RUNNING";

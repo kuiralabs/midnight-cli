@@ -26,7 +26,8 @@ export type SecretPurpose =
   | 'private-state-password'
   | 'account-backup'
   | 'owner-devices'
-  | 'owner-device-read';
+  | 'owner-device-read'
+  | 'serve-passkeys';
 
 /**
  * A secret sealed under a data key rather than the passphrase: AES-256-GCM

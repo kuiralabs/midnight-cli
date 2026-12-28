@@ -8,6 +8,7 @@ import { OPENS_WALLET } from '@kuiralabs/midnight-wallet/commands';
 export const serveDefinition: CommandDefinition = {
   name: 'serve',
   order: 130,
+  subcommands: ['passkey'],
   flags: [
     {
       name: 'approve-all',
@@ -36,10 +37,19 @@ export const serveDefinition: CommandDefinition = {
       name: 'approver',
       takesValue: true,
       help: [
-        '--approver <terminal|command> Who approves an agent\'s write (MCP tool call):',
+        '--approver <terminal|command|page>',
+        '                              Who approves an agent\'s write (MCP tool call):',
         '                              terminal (the default) asks at this terminal;',
-        '                              command runs --approve-command per request',
+        '                              command runs --approve-command per request; page',
+        '                              puts it on a page at http://localhost:<port>,',
+        '                              approved with your passkey (mn serve passkey add)',
       ],
+    },
+    {
+      name: 'name',
+      takesValue: true,
+      subcommands: ['passkey'],
+      help: ['--name <name>                 passkey add: what to call the passkey in passkey list'],
     },
     {
       name: 'approve-command',
@@ -136,7 +146,7 @@ export const serveDefinition: CommandDefinition = {
   ],
   help: {
     description: 'Start DApp Connector server over WebSocket JSON-RPC',
-    usage: 'midnight serve [--port <n>] [--wallet <name|file>] [--network <name>] [--proof-server <url>] [--node <url>] [--indexer-ws <url>] [--approve-all | --approve-fees [--max-fee <DUST>] [--max-pending <n>]] [--allow-origin <origin>]... [--approver terminal|command] [--approve-command <command>] [--approve-local] [--force-shielded] [--no-auto-approve-reads] [--verbose] [--json]',
+    usage: 'midnight serve [--port <n>] [--wallet <name|file>] [--network <name>] [--proof-server <url>] [--node <url>] [--indexer-ws <url>] [--approve-all | --approve-fees [--max-fee <DUST>] [--max-pending <n>]] [--allow-origin <origin>]... [--approver terminal|command|page] [--approve-command <command>] [--approve-local] [--force-shielded] [--no-auto-approve-reads] [--verbose] [--json]',
     flags: [
       { flag: 'port' },
       { flag: 'wallet' },
@@ -152,6 +162,7 @@ export const serveDefinition: CommandDefinition = {
       { flag: 'approver' },
       { flag: 'approve-command' },
       { flag: 'approve-local' },
+      { flag: 'name' },
       { flag: 'force-shielded' },
       { flag: 'no-auto-approve-reads' },
       { flag: 'verbose' },
@@ -164,8 +175,14 @@ export const serveDefinition: CommandDefinition = {
       'serve is also the signer of mn\'s MCP server (midnight-wallet-mcp): the',
       'server holds no secret and sends each tool call here, to run in this',
       'process. A tool that writes runs only once its approver says yes (at',
-      'this terminal, or --approve-command), whatever the approval flags for',
-      'dApps; a browser page can\'t run tools.',
+      'this terminal, --approve-command, or your passkey on its page),',
+      'whatever the approval flags for dApps; a browser page can\'t run tools.',
+      '',
+      'midnight serve passkey add [--name <name>] registers a passkey (Touch ID,',
+      'Windows Hello, a security key) on a page in your browser; passkey list',
+      'and passkey remove <id> show and drop them. Each asks for mn\'s',
+      'passphrase: the passkeys are kept sealed under it. With --approver page,',
+      'a write on preview, preprod or mainnet is refused until one is registered.',
     ],
     examples: [
       'midnight serve',
@@ -175,6 +192,8 @@ export const serveDefinition: CommandDefinition = {
       'midnight serve --allow-origin http://localhost:5173',
       'midnight serve --approve-command ./approve.sh',
       'midnight serve --network undeployed --approve-local',
+      'midnight serve passkey add --name laptop',
+      'midnight serve --approver page',
     ],
     jsonFields: {
       port: 'Server port number',
@@ -183,7 +202,10 @@ export const serveDefinition: CommandDefinition = {
       status: 'Server status (listening)',
       approval: 'What it approves without asking: reads, balancing, writes (and feeLimits under --approve-fees)',
       allowedOrigins: 'Browser origins whose pages may connect (empty: every browser page is refused)',
-      toolApproval: 'Who approves agents\' writes: approver (terminal or command), and approveLocal (undeployed writes run without asking)',
+      toolApproval: 'Who approves agents\' writes: approver (terminal, command or page), and approveLocal (undeployed writes run without asking)',
+      passkeys: 'passkey list: each registered passkey\'s id, name, addedAt and signCount',
+      added: 'passkey add: the id of the passkey registered (and name)',
+      removed: 'passkey remove: the id of the passkey removed (and name)',
       warning: 'Present when --approve-all lets browser pages connect: what that exposes',
     },
   },
