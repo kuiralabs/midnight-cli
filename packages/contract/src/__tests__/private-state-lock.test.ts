@@ -79,9 +79,11 @@ async function holdFolder(): Promise<{ release: () => Promise<void> }> {
 /**
  * A script that reads the contract's private state, takes `pauseMs` (as a call
  * takes to prove and submit), and writes it back incremented, through the
- * waiting provider the deploy and call scripts use.
+ * waiting provider the deploy and call scripts use. Given `readers`, it marks
+ * its read there and writes only once that many scripts have read, so two
+ * unlocked calls overlap however late either starts.
  */
-const incrementScript = (pauseMs: number, timeoutMs: number) => `${SCRIPT_PARTS.prelude}
+const incrementScript = (pauseMs: number, timeoutMs: number, readers?: { dir: string; count: number }) => `${SCRIPT_PARTS.prelude}
 import * as mnFs from 'node:fs';
 import * as mnPath from 'node:path';
 import { levelPrivateStateProvider } from ${JSON.stringify(pathToFileURL(PROVIDER).href)};
@@ -103,6 +105,8 @@ const provider = waitForPrivateState(levelPrivateStateProvider({
 }, { dir: ${JSON.stringify(dir)}, what: ${JSON.stringify(SCRIPT_PARTS.privateStateName(ADDRESS))}, ownPid: process.ppid, timeoutMs: ${timeoutMs} });
 const states = provider.forContract(${JSON.stringify(ADDRESS)});
 const before = (await states.get('counterPrivateState'))?.count ?? 0;
+${readers === undefined ? '' : `mnFs.writeFileSync(mnPath.join(${JSON.stringify(readers.dir)}, 'read-' + process.pid), '');
+while (mnFs.readdirSync(${JSON.stringify(readers.dir)}).length < ${readers.count}) await new Promise((resolve) => setTimeout(resolve, 20));`}
 await new Promise((resolve) => setTimeout(resolve, ${pauseMs}));
 await states.set('counterPrivateState', { count: before + 1 });
 console.log(JSON.stringify({ count: before + 1 }));
@@ -137,8 +141,8 @@ async function call(pauseMs: number, heard = said(), options: Partial<CallLockOp
 }
 
 /** The script alone, as an mn that takes no call lock runs it. */
-const unlockedCall = (pauseMs: number, heard = said(), timeoutMs = 60_000, signal?: AbortSignal) =>
-  executeScript({ dir: work, script: incrementScript(pauseMs, timeoutMs), overlaySdk: false, packages: NO_PACKAGES, onNotice: heard.onNotice, onMessage: heard.onMessage, signal });
+const unlockedCall = (pauseMs: number, heard = said(), timeoutMs = 60_000, signal?: AbortSignal, readers?: { dir: string; count: number }) =>
+  executeScript({ dir: work, script: incrementScript(pauseMs, timeoutMs, readers), overlaySdk: false, packages: NO_PACKAGES, onNotice: heard.onNotice, onMessage: heard.onMessage, signal });
 
 describe('two calls of one contract at once', () => {
   it('keep both updates: the second reads the state only once the first has written it', async () => {
@@ -153,7 +157,12 @@ describe('two calls of one contract at once', () => {
   });
 
   it('lose one update without the call lock, which is why a call holds it', async () => {
-    await Promise.all([unlockedCall(700), (async () => { await sleep(100); return unlockedCall(700); })()]);
+    const readers = { dir: fs.mkdtempSync(path.join(os.tmpdir(), 'mn-readers-')), count: 2 };
+    try {
+      await Promise.all([unlockedCall(100, said(), 60_000, undefined, readers), unlockedCall(100, said(), 60_000, undefined, readers)]);
+    } finally {
+      fs.rmSync(readers.dir, { recursive: true, force: true });
+    }
 
     expect(await storedCount()).toBe(1);
   });
