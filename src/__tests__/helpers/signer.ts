@@ -1,13 +1,13 @@
 // A signer as mn serve runs one for the MCP server, in the test's process: the
 // shell's tool runner over the installed registry, with a host of its own (the
 // home and environment given, and the prompter given as its terminal), behind
-// connect's mn_runTool handler and terminal approver, on connect's WebSocket
+// connect's mn_runTool handler and an approver (the terminal's by default), on connect's WebSocket
 // server at a free port of 127.0.0.1. What serve adds around it (the wallet it
 // syncs, the DApp connector's handlers) is left out, so no chain is needed.
 
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
-import { ownServePayer, createRpcServer, terminalToolApprover, toolRpcHandlers, type RpcServer } from '@kuiralabs/midnight-connect';
+import { ownServePayer, createRpcServer, terminalToolApprover, toolRpcHandlers, type RpcServer, type ToolApprover } from '@kuiralabs/midnight-connect';
 import { MIDNIGHT_DIR, type Prompter, settingsFromEnvironment } from '@kuiralabs/midnight-cli-core';
 import { installedCommands } from '../../lib/installed-commands.ts';
 import { createToolRunner } from '../../lib/mcp/tool-runner.ts';
@@ -28,6 +28,8 @@ export interface TestSignerOptions {
   readonly prompter?: Prompter | null;
   /** Browser origins the server lets connect (for the DApp connector). */
   readonly allowedOrigins?: readonly string[];
+  /** Its approver, given its host; the terminal approver over `prompter` when left out. */
+  readonly approver?: (host: Parameters<typeof terminalToolApprover>[0]) => ToolApprover;
 }
 
 /** A prompter at a terminal that answers each question with the next of `answers` (the last one again once they run out), keeping the questions. */
@@ -42,13 +44,13 @@ export function terminalAnswering(...answers: string[]): Prompter & { readonly q
   };
 }
 
-export async function startSigner({ home, env = {}, prompter = null, allowedOrigins = [] }: TestSignerOptions): Promise<TestSigner> {
+export async function startSigner({ home, env = {}, prompter = null, allowedOrigins = [], approver = terminalToolApprover }: TestSignerOptions): Promise<TestSigner> {
   const host = testHost({
     settings: () => settingsFromEnvironment({ ...process.env, ...env }),
     paths: () => ({ stateRoot: join(home, MIDNIGHT_DIR), home }),
     prompter,
   });
-  const tools = toolRpcHandlers(createToolRunner(installedCommands, { host, payer: ownServePayer }), terminalToolApprover(host));
+  const tools = toolRpcHandlers(createToolRunner(installedCommands, { host, payer: ownServePayer }), approver(host));
   const server = createRpcServer({ host, port: 0, handlers: tools, beforeConnect: Object.keys(tools), allowedOrigins });
   await server.ready;
   return { port: (server.wss.address() as AddressInfo).port, server, close: () => server.close() };

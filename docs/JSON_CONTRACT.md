@@ -145,7 +145,7 @@ Stable identifiers used in error messages and structured error objects, with the
 | `NO_PAYER` | 1 | A command that submits a transaction was called without a payer. |
 | `SERVE_PORT_IN_USE` | 1 | The port mn serve was to use is taken by a process that can't serve this command (another program, or an mn serve for another network, chain or wallet). |
 | `APPROVAL_UNAVAILABLE` | 1 | A request to mn serve needed approval and nobody could be asked: the serve has no terminal and was not started to approve it without asking. |
-| `APPROVAL_REFUSED` | 1 | The owner refused the tool call at mn serve's terminal: nothing ran. |
+| `APPROVAL_REFUSED` | 1 | The owner refused the tool call at mn serve: nothing ran. |
 | `SIGNER_NOT_RUNNING` | 1 | No mn serve that runs tools answers on the signer's port (MN_SIGNER, default 9932): mn's tools run there, where the owner unlocked mn and approves each write. |
 | `COMMAND_FAILED` | 1 | A command ended with a non-zero exit code without throwing (an MCP test run whose tests failed); the message carries its result. |
 | `NOT_AN_OFFER` | 2 | The bytes given as a swap offer are not one. |

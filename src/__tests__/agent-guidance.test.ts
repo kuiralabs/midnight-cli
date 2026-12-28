@@ -97,7 +97,7 @@ describe('what the skills say from the registry', () => {
     const confirmed = installedCommands.tools.filter((tool) => tool.confirmation !== undefined).map((tool) => tool.name);
     expect(confirmed.length).toBeGreaterThan(1);
     for (const text of [skillCore(installedCommands), skillFull(installedCommands)]) {
-      const rule = text.split('\n').find((line) => line.startsWith('- **Some tools run only once the owner approves them at mn serve\'s terminal**'))!;
+      const rule = text.split('\n').find((line) => line.startsWith('- **Some tools run only once the owner approves them at mn serve**'))!;
       for (const name of confirmed) expect(rule, name).toContain(`\`${name}\``);
       expect(text).toContain('- **Every tool runs in mn serve, the signer**');
       expect(text).toContain('`SIGNER_NOT_RUNNING`');

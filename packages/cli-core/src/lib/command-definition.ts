@@ -188,7 +188,7 @@ export interface ToolCheckCall {
   run(args: ParsedArgs): Promise<Record<string, unknown>>;
 }
 
-/** A tool whose call the owner approves at the signer (mn serve's terminal) before it runs. */
+/** A tool whose call the owner approves at the signer (mn serve) before it runs. */
 export interface ToolConfirmation {
   /** Whether this call needs confirming; absent: every call does. */
   readonly when?: (params: Readonly<Record<string, unknown>>) => boolean;

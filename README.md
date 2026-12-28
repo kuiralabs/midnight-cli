@@ -44,7 +44,7 @@ Install it with npm 11 or older (with npm 12, `npx -y npm@11 install -g midnight
 | `midnight dust <register\|status\|export> [--wallet <name\|file>] [--seed - (export only)] [--proof-server <url>] [--node <url>] [--indexer-ws <url>] [--no-cache (status only)]` | Register UTXOs for dust (fee token) generation, check status, or export a restorable snapshot |
 | `midnight config get [key] [--network <name>] \| midnight config <set\|unset> <key> [value] [--network <name>]` | Manage persistent config (default network, endpoints, etc.) |
 | `midnight cache clear [--network <name>] [--wallet <name\|file>]` | Manage wallet state cache (clear cached sync data) |
-| `midnight serve [--port <n>] [--wallet <name\|file>] [--network <name>] [--proof-server <url>] [--node <url>] [--indexer-ws <url>] [--approve-all \| --approve-fees [--max-fee <DUST>] [--max-pending <n>]] [--allow-origin <origin>]... [--force-shielded] [--no-auto-approve-reads] [--verbose] [--json]` | Start DApp Connector server over WebSocket JSON-RPC |
+| `midnight serve [--port <n>] [--wallet <name\|file>] [--network <name>] [--proof-server <url>] [--node <url>] [--indexer-ws <url>] [--approve-all \| --approve-fees [--max-fee <DUST>] [--max-pending <n>]] [--allow-origin <origin>]... [--approver terminal\|command] [--approve-command <command>] [--approve-local] [--force-shielded] [--no-auto-approve-reads] [--verbose] [--json]` | Start DApp Connector server over WebSocket JSON-RPC |
 | `midnight test <create\|run\|list\|results> [options]` | Generate and run E2E test suites for Midnight dApps |
 | `midnight dev [path]` | Iteration loop for Compact contract development (localnet + compile-on-save + one-key deploy) |
 | `midnight contract <inspect\|deploy\|call\|state> [options]` | Inspect, deploy, call, and query Midnight smart contracts |
@@ -270,6 +270,8 @@ mn serve    # asks for mn's passphrase, syncs the wallet, then listens on 127.0.
 
 With no signer running, every tool call fails with `SIGNER_NOT_RUNNING`. To use another port, start `mn serve --port <n>` and set `"env": { "MN_SIGNER": "<n>" }` in the MCP config. A browser page can never run tools, even one allowed with `--allow-origin`.
 
+Someone other than you at the terminal can approve instead: `mn serve --approve-command "<command>"` runs that command once per write, with the request as one line of JSON on its standard input (`{"tool", "network", "wallet", "description"}`, never a secret). Exit status 0 approves; anything else refuses, and its last line of standard error becomes the refusal's reason, which the agent sees. Your own approval system (a phone push, a policy that checks the amount) plugs in there. On a local chain, `mn serve --network undeployed --approve-local` runs agents' writes on undeployed without asking, for a fast dev loop; it is refused when serving any other network, and writes on other networks are still asked.
+
 ### Claude Code
 
 Create `.mcp.json` in your project root:
@@ -347,7 +349,7 @@ Add to `~/.codeium/windsurf/mcp_config.json`:
 
 ### Available MCP Tools
 
-Once connected, your AI agent gets access to 43 tools. "Approved at mn serve" marks the tools that run only once you approve them at the signer's terminal:
+Once connected, your AI agent gets access to 43 tools. "Approved at mn serve" marks the tools that run only once you approve them at the signer:
 
 | Tool | Description |
 |------|-------------|

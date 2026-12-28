@@ -2,6 +2,14 @@
 
 All notable changes to midnight-wallet-cli will be documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- **Who approves an agent's write at `mn serve`: `--approve-command` and `--approve-local`.** `mn serve --approve-command "<command>"` (or `--approver command`) runs the command through the shell once per write an agent asks for, with the request as one line of JSON on its standard input (`tool`, `network`, `wallet` when the tool acts as one, `description`; never a secret). Exit status 0 approves; anything else refuses with `APPROVAL_REFUSED`, naming the exit status and the command's last line of standard error. A command that can't start refuses; one still running when the agent's call is cancelled is stopped. Reads never run it. `--approver terminal` is the default. `--approve-local` runs agents' writes on undeployed without asking, and is refused when serving any other network; writes on other networks are still asked. `mn serve --json` reports both as `toolApproval`.
+  - **MCP:** the tools' descriptions and the skills say "approved at mn serve", not "at mn serve's terminal"; `APPROVAL_REFUSED`'s summary likewise.
+  - **Library:** connect's `ToolApprover` is an object (`where`, `approve(request, signal)`) answering `ToolApprovalAnswer`; connect exports `commandToolApprover`, `localToolApprover`, `approvalRequestJson` and `LOCAL_NETWORK` beside `terminalToolApprover`.
+
 ## [0.7.0-rc.2] - 2026-12-27
 
 ### Fixed

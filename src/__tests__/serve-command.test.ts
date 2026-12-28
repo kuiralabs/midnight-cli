@@ -51,3 +51,31 @@ describe('serve on a port another process holds', () => {
     }
   });
 });
+
+describe('serve --approver / --approve-command / --approve-local', () => {
+  it('are flags serve accepts', () => {
+    expect(findUnknownFlags(parseArgs(['serve', '--approver', 'command', '--approve-command', 'true', '--approve-local']), installedCommands)).toEqual([]);
+  });
+
+  it.each([
+    [['--approver', 'page'], 'Unknown approver "page": pass --approver terminal or --approver command'],
+    [['--approver', 'command'], '--approver command needs the command: --approve-command "<command>"'],
+    [['--approver', 'command', '--approve-command', ' '], '--approver command needs the command'],
+    [['--approver', 'terminal', '--approve-command', 'true'], '--approve-command is for --approver command, not --approver terminal.'],
+    [['--approve-local', '--network', 'preview'], '--approve-local runs agents\' writes without asking on undeployed only, and this serve is on preview.'],
+  ])('refuses %j with a usage error before any wallet loads', async (flags, message) => {
+    const err = await cliCall(serveCommand, parseArgs(['serve', ...flags, '--wallet', '/nonexistent/wallet.json'])).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(UsageError);
+    expect((err as Error).message).toContain(message);
+  });
+
+  it.each([
+    [['--approve-command', 'true']],
+    [['--approver', 'command', '--approve-command', 'true']],
+    [['--approve-local', '--network', 'undeployed']],
+  ])('takes %j and goes on to load the wallet', async (flags) => {
+    const err = await cliCall(serveCommand, parseArgs(['serve', ...flags, '--wallet', '/nonexistent/wallet.json'])).catch((e: unknown) => e);
+    expect(err).not.toBeInstanceOf(UsageError);
+    expect((err as Error).message).toContain('/nonexistent/wallet.json');
+  });
+});

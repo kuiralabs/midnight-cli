@@ -1,13 +1,15 @@
 // serve command — start DApp Connector server over WebSocket JSON-RPC
 // Usage: midnight serve [--port 9932] [--wallet path] [--network name]
 //                       [--approve-all | --approve-fees] [--allow-origin <origin>]... [--no-auto-approve-reads] [--json]
+//                       [--approver terminal|command] [--approve-command <command>] [--approve-local]
 
 import { type ParsedArgs, getFlag, getFlagValues, hasFlag, rejectNoCacheForWrites, resolveNetwork, applyEndpointOverrides, type DAppConnector, type DAppConnectorCallbacks, OPERATOR_REJECTED_MESSAGE, type PhaseTiming, DEFAULT_SERVE_PORT, shieldedSyncEnabled, parseFeeLimits, describeApprovalPolicy, type CallContext, UsageError, throwIfCancelled } from '@kuiralabs/midnight-cli-core';
 import { header, divider, formatAddress, bold, dim, teal, green, red, yellow, type Spinner } from '@kuiralabs/midnight-cli-core/ui';
 import { resolveWalletPath, unlockWallet } from '@kuiralabs/midnight-wallet';
 import { assertEndpointsReachable, endpointsOf } from '@kuiralabs/midnight-chain';
 import { createRpcServer, ORIGIN_RISK, type RpcServer } from '../lib/ws-rpc.ts';
-import { RUN_TOOL_METHOD, terminalToolApprover, toolRpcHandlers } from '../lib/tool-rpc.ts';
+import { RUN_TOOL_METHOD, toolRpcHandlers } from '../lib/tool-rpc.ts';
+import { commandToolApprover, LOCAL_NETWORK, localToolApprover, terminalToolApprover, type ToolApprover } from '../lib/tool-approvers.ts';
 import { approveAllBrowserWarning, serveHeaderLines } from '../lib/serve-header.ts';
 import { parseAllowedOrigins } from '../lib/allowed-origins.ts';
 import { isPortInUse } from '../lib/serve-manager.ts';
@@ -47,14 +49,18 @@ export default async function serveCommand(args: ParsedArgs, ctx: CallContext): 
   if (await isPortInUse(port)) throw new ServeNotReusableError(port, portInUseReason(port));
   const noAutoApproveReadsGiven = hasFlag(args, 'no-auto-approve-reads');
   const jsonMode = hasFlag(args, 'json');
+  const toolApproval = parseToolApproval(args);
+
+  const root = ctx.config.paths.stateRoot;
+  const { name: networkName, config: networkConfig } = resolveNetwork({ args, configDir: root }, ctx.config.settings);
+  if (toolApproval.approveLocal && networkName !== LOCAL_NETWORK) {
+    throw new UsageError(`--approve-local runs agents' writes without asking on ${LOCAL_NETWORK} only, and this serve is on ${networkName}. Drop it, or serve ${LOCAL_NETWORK}.`);
+  }
 
   // ── Load wallet ──
 
-  const root = ctx.config.paths.stateRoot;
   const config = await unlockWallet(resolveWalletPath(root, getFlag(args, 'wallet')), { root, host: ctx.host });
   const seedBuffer = Buffer.from(config.seed, 'hex');
-
-  const { name: networkName, config: networkConfig } = resolveNetwork({ args, configDir: root }, ctx.config.settings);
   const address = config.addresses[networkName];
 
   // Apply endpoint overrides: --flag > config > network default
@@ -79,7 +85,7 @@ export default async function serveCommand(args: ParsedArgs, ctx: CallContext): 
     ctx.output.stderr(dim('  --no-auto-approve-reads has no effect: read methods never prompt, and balancing prompts unless --approve-all or --approve-fees') + '\n');
   }
   if (ctx.tools !== undefined) {
-    ctx.output.stderr(dim('  Agents\' tools (MCP) run here: each write is asked at this terminal, whatever the flags above') + '\n');
+    ctx.output.stderr(dim(`  ${toolApprovalLine(toolApproval)}`) + '\n');
   }
   ctx.output.stderr('\n');
 
@@ -175,8 +181,8 @@ export default async function serveCommand(args: ParsedArgs, ctx: CallContext): 
 
     // ── Start WebSocket server ──
 
-    // The signer: an MCP server's tool calls run here, approved at this terminal.
-    const tools = ctx.tools === undefined ? {} : toolRpcHandlers(ctx.tools, terminalToolApprover(ctx.host));
+    // The signer: an MCP server's tool calls run here, each write once its approver says yes.
+    const tools = ctx.tools === undefined ? {} : toolRpcHandlers(ctx.tools, toolApproverFor(toolApproval, ctx.host));
     server = createRpcServer({
       host: ctx.host,
       port,
@@ -256,6 +262,7 @@ export default async function serveCommand(args: ParsedArgs, ctx: CallContext): 
         status: 'listening',
         approval: policy,
         allowedOrigins,
+        toolApproval: { approver: toolApproval.approver, approveLocal: toolApproval.approveLocal },
         ...(browserWarning !== undefined ? { warning: browserWarning } : {}),
       });
     }
@@ -298,6 +305,44 @@ export default async function serveCommand(args: ParsedArgs, ctx: CallContext): 
 }
 
 // ── Helpers ──
+
+/** Who approves agents' tool calls: `--approver`, its command, and `--approve-local`. */
+interface ToolApprovalChoice {
+  readonly approver: 'terminal' | 'command';
+  readonly command?: string;
+  readonly approveLocal: boolean;
+}
+
+const APPROVERS = ['terminal', 'command'] as const;
+
+/** The tool approval the flags ask for: the terminal unless `--approve-command` names a command. */
+function parseToolApproval(args: ParsedArgs): ToolApprovalChoice {
+  const named = getFlag(args, 'approver');
+  const command = getFlag(args, 'approve-command');
+  if (named !== undefined && !(APPROVERS as readonly string[]).includes(named)) {
+    throw new UsageError(`Unknown approver "${named}": pass --approver ${APPROVERS.join(' or --approver ')}`);
+  }
+  const approver = (named ?? (command === undefined ? 'terminal' : 'command')) as ToolApprovalChoice['approver'];
+  if (approver === 'command' && (command === undefined || command.trim() === '')) {
+    throw new UsageError('--approver command needs the command: --approve-command "<command>" (it reads each request as JSON on its standard input; exit status 0 approves)');
+  }
+  if (approver !== 'command' && command !== undefined) {
+    throw new UsageError(`--approve-command is for --approver command, not --approver ${approver}.`);
+  }
+  return { approver, ...(approver === 'command' ? { command: command! } : {}), approveLocal: hasFlag(args, 'approve-local') };
+}
+
+function toolApproverFor(choice: ToolApprovalChoice, host: CallContext['host']): ToolApprover {
+  const approver = choice.approver === 'command' ? commandToolApprover(choice.command!) : terminalToolApprover(host);
+  return choice.approveLocal ? localToolApprover(approver) : approver;
+}
+
+/** What serve's header says of agents' tool calls. */
+function toolApprovalLine(choice: ToolApprovalChoice): string {
+  const asked = choice.approver === 'command' ? `put to the approve command (${choice.command})` : 'asked at this terminal';
+  const local = choice.approveLocal ? `, except on ${LOCAL_NETWORK} (--approve-local: run without asking)` : '';
+  return `Agents' tools (MCP) run here: each write is ${asked}${local}, whatever the flags above`;
+}
 
 function timestamp(): string {
   const now = new Date();

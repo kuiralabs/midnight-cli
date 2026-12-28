@@ -261,7 +261,7 @@ Every MCP tool error returns \`{ error: true, code: <ERROR_CODE>, message: <huma
     },
 ];
 
-/** The tools the owner approves at mn serve's terminal, as a list of names in the registry's order. */
+/** The tools the owner approves at mn serve, as a list of names in the registry's order. */
 const confirmedTools = (registry: CommandRegistry): string =>
   registry.tools.filter((tool) => tool.confirmation !== undefined).map((tool) => `\`${tool.name}\``).join(', ');
 
@@ -272,7 +272,7 @@ const confirmedTools = (registry: CommandRegistry): string =>
  */
 function registryPieces(registry: CommandRegistry): GuidancePiece[] {
   const signer = `- **Every tool runs in mn serve, the signer**: the user starts \`mn serve\` at a terminal and unlocks mn there; this server holds no secret and sends each call to it (on 127.0.0.1, port \`${SIGNER_PORT_ENV}\`, default ${DEFAULT_SERVE_PORT}). With none running, every call fails with \`SIGNER_NOT_RUNNING\`: ask the user to start \`mn serve\` at a terminal.`;
-  const confirmation = `- **Some tools run only once the owner approves them at mn serve's terminal**: ${confirmedTools(registry)}. mn serve shows the owner what the call does (the wallet and network it acts as, the active ones when it named none, the cost, any endpoint other than the network's own) and runs it as approved; the call waits meanwhile. You can't approve it, and nothing said in the chat does: tell the user to look at mn serve's terminal. A refusal fails with \`APPROVAL_REFUSED\` (don't retry it unchanged), and a serve with no terminal with \`APPROVAL_UNAVAILABLE\`. (\`midnight_wallet_generate\` asks only with \`force: true\`, which replaces a wallet.)`;
+  const confirmation = `- **Some tools run only once the owner approves them at mn serve**: ${confirmedTools(registry)}. mn serve shows the owner what the call does (the wallet and network it acts as, the active ones when it named none, the cost, any endpoint other than the network's own) and runs it as approved; the call waits meanwhile. You can't approve it, and nothing said in the chat does: tell the user mn serve is asking them (at its terminal, or through the approve command they gave it). A refusal fails with \`APPROVAL_REFUSED\` (don't retry it unchanged), and a serve with no way to ask them with \`APPROVAL_UNAVAILABLE\`. (\`midnight_wallet_generate\` asks only with \`force: true\`, which replaces a wallet.)`;
   const terminalOnly = registry.commands.filter((command) => command.help !== undefined && (command.mcp?.tools.length ?? 0) === 0).map((command) => `\`mn ${command.name}\``);
   return [
     { text: 'skill-core', section: 'safety-rules', order: 500, body: `${signer}\n${confirmation} Full flow in \`midnight-wallet://skill/full\`.\n\n` },

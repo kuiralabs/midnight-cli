@@ -12,5 +12,6 @@ export { probeServe, probeServeNetwork, reuseServeOrStartAnother, type ServeHand
 export { ServeNotReusableError, startServeOrReuse } from './lib/serve-on-port.ts';
 export { originOfPage } from './lib/allowed-origins.ts';
 export { createRpcServer, type JsonRpcRequest, type RpcConnection, type RpcServer, type RpcServerOptions } from './lib/ws-rpc.ts';
-export { RUN_TOOL_METHOD, terminalToolApprover, TOOL_PROGRESS_METHOD, type ToolApprovalRequest, type ToolApprover, toolRpcHandlers } from './lib/tool-rpc.ts';
+export { RUN_TOOL_METHOD, TOOL_PROGRESS_METHOD, toolRpcHandlers } from './lib/tool-rpc.ts';
+export { approvalRequestJson, commandToolApprover, LOCAL_NETWORK, localToolApprover, terminalToolApprover, type ToolApprovalAnswer, type ToolApprovalRequest, type ToolApprover } from './lib/tool-approvers.ts';
 export { runToolOnSigner, SignerCallError, type SignerCallOptions, SignerNotRunningError } from './lib/signer-client.ts';

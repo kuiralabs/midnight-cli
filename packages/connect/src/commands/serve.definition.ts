@@ -33,6 +33,36 @@ export const serveDefinition: CommandDefinition = {
       ],
     },
     {
+      name: 'approver',
+      takesValue: true,
+      help: [
+        '--approver <terminal|command> Who approves an agent\'s write (MCP tool call):',
+        '                              terminal (the default) asks at this terminal;',
+        '                              command runs --approve-command per request',
+      ],
+    },
+    {
+      name: 'approve-command',
+      takesValue: true,
+      help: [
+        '--approve-command <command>   The command that approves agents\' writes, run',
+        '                              through the shell per request with the request as',
+        '                              JSON on its standard input ({tool, network, wallet,',
+        '                              description}; never a secret): exit status 0',
+        '                              approves, anything else refuses. Implies',
+        '                              --approver command',
+      ],
+    },
+    {
+      name: 'approve-local',
+      takesValue: false,
+      help: [
+        '--approve-local               On undeployed only: agents\' writes on undeployed',
+        '                              run without asking (test value). Refused when',
+        '                              serving another network',
+      ],
+    },
+    {
       name: 'force-shielded',
       takesValue: false,
       help: [
@@ -106,7 +136,7 @@ export const serveDefinition: CommandDefinition = {
   ],
   help: {
     description: 'Start DApp Connector server over WebSocket JSON-RPC',
-    usage: 'midnight serve [--port <n>] [--wallet <name|file>] [--network <name>] [--proof-server <url>] [--node <url>] [--indexer-ws <url>] [--approve-all | --approve-fees [--max-fee <DUST>] [--max-pending <n>]] [--allow-origin <origin>]... [--force-shielded] [--no-auto-approve-reads] [--verbose] [--json]',
+    usage: 'midnight serve [--port <n>] [--wallet <name|file>] [--network <name>] [--proof-server <url>] [--node <url>] [--indexer-ws <url>] [--approve-all | --approve-fees [--max-fee <DUST>] [--max-pending <n>]] [--allow-origin <origin>]... [--approver terminal|command] [--approve-command <command>] [--approve-local] [--force-shielded] [--no-auto-approve-reads] [--verbose] [--json]',
     flags: [
       { flag: 'port' },
       { flag: 'wallet' },
@@ -119,6 +149,9 @@ export const serveDefinition: CommandDefinition = {
       { flag: 'max-fee' },
       { flag: 'max-pending' },
       { flag: 'allow-origin' },
+      { flag: 'approver' },
+      { flag: 'approve-command' },
+      { flag: 'approve-local' },
       { flag: 'force-shielded' },
       { flag: 'no-auto-approve-reads' },
       { flag: 'verbose' },
@@ -130,8 +163,9 @@ export const serveDefinition: CommandDefinition = {
       '',
       'serve is also the signer of mn\'s MCP server (midnight-wallet-mcp): the',
       'server holds no secret and sends each tool call here, to run in this',
-      'process. A tool that writes runs only once approved at this terminal,',
-      'whatever the flags above; a browser page can\'t run tools.',
+      'process. A tool that writes runs only once its approver says yes (at',
+      'this terminal, or --approve-command), whatever the approval flags for',
+      'dApps; a browser page can\'t run tools.',
     ],
     examples: [
       'midnight serve',
@@ -139,6 +173,8 @@ export const serveDefinition: CommandDefinition = {
       'midnight serve --approve-all',
       'midnight serve --approve-fees',
       'midnight serve --allow-origin http://localhost:5173',
+      'midnight serve --approve-command ./approve.sh',
+      'midnight serve --network undeployed --approve-local',
     ],
     jsonFields: {
       port: 'Server port number',
@@ -147,6 +183,7 @@ export const serveDefinition: CommandDefinition = {
       status: 'Server status (listening)',
       approval: 'What it approves without asking: reads, balancing, writes (and feeLimits under --approve-fees)',
       allowedOrigins: 'Browser origins whose pages may connect (empty: every browser page is refused)',
+      toolApproval: 'Who approves agents\' writes: approver (terminal or command), and approveLocal (undeployed writes run without asking)',
       warning: 'Present when --approve-all lets browser pages connect: what that exposes',
     },
   },

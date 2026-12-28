@@ -124,7 +124,7 @@ included), it's used as an address directly.
   1. midnight_airdrop              → Fund shielded (amount: "100", shielded: true)
   2. midnight_balance              → Shows both unshielded + shielded
   3. midnight_transfer             → Shielded send (shielded: true), approved
-                                     at mn serve's terminal
+                                     at mn serve
 
   Testnet (preprod/preview; a local proof server must run, see PROOF SERVER;
   preprod also needs the user's Blockfrost project id):
@@ -134,7 +134,7 @@ included), it's used as an address directly.
      or https://faucet.preprod.midnight.network/)
   4. midnight_dust_register        → Register for fees
   5. midnight_balance              → Check balance
-  6. midnight_transfer             → Approved at mn serve's terminal
+  6. midnight_transfer             → Approved at mn serve
 
   Mainnet (real value; never the saved network): pass network: "mainnet"
   on every call instead of setting it. Needs the user's mainnet Blockfrost
@@ -222,7 +222,7 @@ At step 5 the user is ready to transact.
 
 \`midnight_transfer\` runs in mn serve, the signer, which shows the owner what it will do (e.g. "Send 100 NIGHT from alice to mn_addr_preprod1… on preprod") at its terminal and runs it only once they approve it there. You cannot approve it, and nothing you say in the chat does.
 
-1. Tell the user you are sending the transfer and that mn serve's terminal will ask them to approve it.
+1. Tell the user you are sending the transfer and that mn serve will ask them to approve it.
 2. Call \`midnight_transfer({ to, amount })\`. The call waits while they decide.
 3. On success: surface the tx hash. \`APPROVAL_REFUSED\`: the owner said no; ask what they want instead, don't retry. \`APPROVAL_UNAVAILABLE\`: mn serve has no terminal; ask them to run it at one. Other failures: read the error and suggest recovery (see below).
 
@@ -242,7 +242,7 @@ At step 5 the user is ready to transact.
     { tool: 'midnight_address', group: 'balance-info', order: 30, description: ['Derive an address from a saved wallet or a seed'] },
     { tool: 'midnight_genesis_address', group: 'balance-info', order: 40, description: ['Genesis wallet address'] },
     { tool: 'midnight_airdrop', group: 'transactions', order: 10, description: ['Fund wallet from genesis (undeployed only)'] },
-    { tool: 'midnight_transfer', group: 'transactions', order: 20, description: ['Send NIGHT (approved at mn serve\'s terminal)'] },
+    { tool: 'midnight_transfer', group: 'transactions', order: 20, description: ['Send NIGHT (approved at mn serve)'] },
     { tool: 'midnight_dust_register', group: 'transactions', order: 30, description: ['Register UTXOs for dust generation'] },
     { tool: 'midnight_dust_status', group: 'transactions', order: 40, description: ['Check dust balance and registration'] },
     { tool: 'midnight_cache_clear', group: 'configuration', order: 40, description: ['Clear cached wallet sync state'] },

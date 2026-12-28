@@ -92,13 +92,29 @@ export interface RpcServerOptions {
     }, metadata?: Record<string, unknown>) => void;
 }
 export declare const RUN_TOOL_METHOD = "mn_runTool";
-export declare function terminalToolApprover(host: Pick<Host, 'prompter' | 'notice'>): ToolApprover;
 export declare const TOOL_PROGRESS_METHOD = "mn_progress";
+export declare function toolRpcHandlers(runner: ToolRunner, approver: ToolApprover): Record<string, RpcHandler>;
+export declare function approvalRequestJson(request: ToolApprovalRequest): string;
+export declare function commandToolApprover(command: string): ToolApprover;
+export declare const LOCAL_NETWORK = "undeployed";
+export declare function localToolApprover(inner: ToolApprover): ToolApprover;
+export declare function terminalToolApprover(host: Pick<Host, 'prompter' | 'notice'>): ToolApprover;
+export type ToolApprovalAnswer = {
+    readonly answer: 'approve';
+} | {
+    readonly answer: 'reject';
+    readonly reason?: string;
+} | {
+    readonly answer: 'unavailable';
+    readonly reason: string;
+};
 export interface ToolApprovalRequest extends ToolApproval {
     readonly tool: string;
 }
-export type ToolApprover = (request: ToolApprovalRequest) => Promise<ApprovalResult>;
-export declare function toolRpcHandlers(runner: ToolRunner, approve: ToolApprover): Record<string, RpcHandler>;
+export interface ToolApprover {
+    readonly where: string;
+    approve(request: ToolApprovalRequest, signal?: AbortSignal): Promise<ToolApprovalAnswer>;
+}
 export declare function runToolOnSigner(port: number, name: string, params: Readonly<Record<string, unknown>>, options?: SignerCallOptions): Promise<Record<string, unknown>>;
 export declare class SignerCallError extends Error {
     readonly code: string | undefined;
@@ -136,7 +152,7 @@ export declare const connectCodes: readonly [
         readonly code: "APPROVAL_REFUSED";
         readonly exitCode: 1;
         readonly order: 317;
-        readonly summary: "The owner refused the tool call at mn serve's terminal: nothing ran.";
+        readonly summary: "The owner refused the tool call at mn serve: nothing ran.";
         readonly recovery: "Don't retry it unchanged: ask the user what they want instead.";
     },
     {

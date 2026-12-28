@@ -12,7 +12,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { WebSocket } from 'ws';
 import { CancelledError } from '@kuiralabs/midnight-cli-core';
-import { runToolOnSigner, SignerCallError, SignerNotRunningError } from '@kuiralabs/midnight-connect';
+import { commandToolApprover, localToolApprover, runToolOnSigner, SignerCallError, SignerNotRunningError, terminalToolApprover } from '@kuiralabs/midnight-connect';
 import { runCli } from '../../test-support/run-cli.ts';
 import { closedPort } from '../../test-support/closed-port.ts';
 import { startRefusingEndpoint, startSilentNetwork } from '../../test-support/stand-in-indexer.ts';
@@ -28,7 +28,7 @@ const signers: TestSigner[] = [];
 beforeAll(async () => {
   home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mn-signer-home-')));
   const env = { MN_PASSPHRASE: PASSPHRASE };
-  for (const name of ['alice', 'bob', 'carol', 'dave']) expect((await runCli(home, ['wallet', 'generate', name, '--json'], { env })).status).toBe(0);
+  for (const name of ['alice', 'bob', 'carol', 'dave', 'erin', 'frank']) expect((await runCli(home, ['wallet', 'generate', name, '--json'], { env })).status).toBe(0);
   expect((await runCli(home, ['wallet', 'use', 'alice'], { env })).status).toBe(0);
 }, 120_000);
 
@@ -41,8 +41,8 @@ afterAll(() => {
 });
 
 /** A signer on the test's home, its terminal `prompter`; closed after the test. */
-async function signer(prompter: ReturnType<typeof terminalAnswering> | null = null): Promise<TestSigner> {
-  const started = await startSigner({ home, env: { MN_PASSPHRASE: PASSPHRASE }, prompter, allowedOrigins: [ORIGIN] });
+async function signer(prompter: ReturnType<typeof terminalAnswering> | null = null, approver?: Parameters<typeof startSigner>[0]['approver']): Promise<TestSigner> {
+  const started = await startSigner({ home, env: { MN_PASSPHRASE: PASSPHRASE }, prompter, allowedOrigins: [ORIGIN], ...(approver === undefined ? {} : { approver }) });
   signers.push(started);
   return started;
 }
@@ -188,6 +188,109 @@ describe('mn_runTool', () => {
     } finally {
       await network.close();
     }
+  });
+});
+
+describe('mn_runTool with an approve command (--approve-command)', () => {
+  const scratch = () => fs.mkdtempSync(path.join(os.tmpdir(), 'mn-approver-'));
+
+  it('runs a write once the command exits 0, having read the request as JSON on its standard input: the tool, its network and what it does, nothing secret', async () => {
+    const dir = scratch();
+    const seen = path.join(dir, 'request.json');
+    const { port } = await signer(null, () => commandToolApprover(`cat > '${seen}'`));
+    const local = await client(port);
+    const answer = await local.call('mn_runTool', { name: 'midnight_wallet_remove', params: { name: 'erin' } });
+    expect(answer.error).toBeUndefined();
+    expect(answer.result).toMatchObject({ wallet: 'erin', removed: true });
+    expect(fs.existsSync(walletFile('erin'))).toBe(false);
+    const raw = fs.readFileSync(seen, 'utf8');
+    expect(raw.endsWith('}\n')).toBe(true);
+    const request = JSON.parse(raw) as Record<string, unknown>;
+    expect(request).toEqual({ tool: 'midnight_wallet_remove', network: 'undeployed', description: expect.stringContaining('Remove wallet erin') });
+    expect(raw).not.toContain(PASSPHRASE);
+    local.ws.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('names the wallet a write acts as', async () => {
+    const dir = scratch();
+    const seen = path.join(dir, 'request.json');
+    const { port } = await signer(null, () => commandToolApprover(`cat > '${seen}'; exit 1`));
+    const local = await client(port);
+    await local.call('mn_runTool', { name: 'midnight_transfer', params: { to: 'bob', amount: '1', network: 'undeployed', node: 'ws://127.0.0.1:1', 'indexer-ws': 'ws://127.0.0.1:1/api/v4/graphql/ws', 'proof-server': 'http://127.0.0.1:1' } });
+    expect(JSON.parse(fs.readFileSync(seen, 'utf8'))).toEqual({ tool: 'midnight_transfer', network: 'undeployed', wallet: 'alice', description: expect.stringContaining('Send 1 NIGHT from alice to bob on undeployed') });
+    local.ws.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('refuses a write the command refuses as APPROVAL_REFUSED, with its exit status and last line of standard error, and nothing runs', async () => {
+    const { port } = await signer(null, () => commandToolApprover('echo checking >&2; echo "over budget" >&2; exit 3'));
+    const local = await client(port);
+    const answer = await local.call('mn_runTool', { name: 'midnight_wallet_remove', params: { name: 'carol' } });
+    expect(answer.error).toMatchObject({ code: -32000, message: expect.stringContaining("midnight_wallet_remove was refused by mn serve's approve command (exit status 3: over budget)"), data: { code: 'Rejected', mnCode: 'APPROVAL_REFUSED' } });
+    expect(fs.existsSync(walletFile('carol'))).toBe(true);
+    local.ws.close();
+  });
+
+  it('refuses a write when the command does not exist, and nothing runs', async () => {
+    const { port } = await signer(null, () => commandToolApprover('/nonexistent/mn-approver'));
+    const local = await client(port);
+    const answer = await local.call('mn_runTool', { name: 'midnight_wallet_remove', params: { name: 'carol' } });
+    expect(answer.error).toMatchObject({ message: expect.stringContaining("refused by mn serve's approve command (exit status 127"), data: { mnCode: 'APPROVAL_REFUSED' } });
+    expect(fs.existsSync(walletFile('carol'))).toBe(true);
+    local.ws.close();
+  });
+
+  it('is not run for a read', async () => {
+    const dir = scratch();
+    const ran = path.join(dir, 'ran');
+    const { port } = await signer(null, () => commandToolApprover(`touch '${ran}'; exit 1`));
+    const local = await client(port);
+    const answer = await local.call('mn_runTool', { name: 'midnight_wallet_list', params: {} });
+    expect(answer.error).toBeUndefined();
+    expect(fs.existsSync(ran)).toBe(false);
+    local.ws.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('is stopped when the caller goes away while it runs, and nothing runs', async () => {
+    const dir = scratch();
+    const pidFile = path.join(dir, 'pid');
+    const { port } = await signer(null, () => commandToolApprover(`echo $$ > '${pidFile}'; exec sleep 60`));
+    const local = await client(port);
+    local.ws.send(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'mn_runTool', params: { name: 'midnight_wallet_remove', params: { name: 'carol' } } }));
+    await expect.poll(() => fs.existsSync(pidFile) && fs.readFileSync(pidFile, 'utf8').trim() !== '', { timeout: 10_000 }).toBe(true);
+    const pid = Number(fs.readFileSync(pidFile, 'utf8').trim());
+    const alive = () => { try { process.kill(pid, 0); return true; } catch { return false; } };
+    expect(alive()).toBe(true);
+    local.ws.close();
+    await expect.poll(alive, { timeout: 5_000 }).toBe(false);
+    expect(fs.existsSync(walletFile('carol'))).toBe(true);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe('mn_runTool with --approve-local', () => {
+  it('runs a write on undeployed without asking anyone', async () => {
+    const prompter = terminalAnswering('r');
+    const { port } = await signer(prompter, (host) => localToolApprover(terminalToolApprover(host)));
+    const local = await client(port);
+    const answer = await local.call('mn_runTool', { name: 'midnight_wallet_remove', params: { name: 'frank' } });
+    expect(answer.error).toBeUndefined();
+    expect(fs.existsSync(walletFile('frank'))).toBe(false);
+    expect(prompter.questions).toEqual([]);
+    local.ws.close();
+  });
+
+  it('still asks for a write on another network', async () => {
+    const prompter = terminalAnswering('r');
+    const { port } = await signer(prompter, (host) => localToolApprover(terminalToolApprover(host)));
+    const local = await client(port);
+    const answer = await local.call('mn_runTool', { name: 'midnight_transfer', params: { to: 'bob', amount: '1', network: 'preview', node: 'ws://127.0.0.1:1', 'indexer-ws': 'ws://127.0.0.1:1/api/v4/graphql/ws', 'proof-server': 'http://127.0.0.1:1' } });
+    expect(prompter.questions).toHaveLength(1);
+    expect(prompter.questions[0]).toContain('preview');
+    expect(answer.error).toMatchObject({ data: { mnCode: 'APPROVAL_REFUSED' } });
+    local.ws.close();
   });
 });
 
