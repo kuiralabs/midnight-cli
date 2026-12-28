@@ -189,10 +189,13 @@ describe('two MCP calls at once, one cancelled', () => {
     // The channel is still valid: a third call afterwards works, with its own answer.
     const resultC = resultOf(await client.callTool(balanceOf(ADDRESS_C, indexerB)));
     expect(resultC).toMatchObject({ address: ADDRESS_C, balances: { NIGHT: toNight(7_000_000n) }, utxoCount: 3 });
-    // The only error the client may report is that drop: B's last progress, after B's answer.
-    const others = channelErrors.filter((error) => !(error.message.startsWith('Received a progress notification for an unknown token')
-      && error.message.includes(`"progressToken":${JSON.stringify(progressTokenFor(ADDRESS_B))}`)
-      && error.message.includes('Synced 3 transactions')));
-    expect(others).toEqual([]);
+    // The only errors the client may report are those drops: exactly B's progress its callback
+    // missed (every notification that shared a read with B's answer, however many that was).
+    const DROPPED = 'Received a progress notification for an unknown token: ';
+    const dropped = channelErrors.filter((error) => error.message.startsWith(DROPPED));
+    expect(channelErrors.filter((error) => !error.message.startsWith(DROPPED))).toEqual([]);
+    const droppedProgress = dropped.map((error) => (JSON.parse(error.message.slice(DROPPED.length)) as { params: { progressToken: unknown; message: string } }).params);
+    expect(droppedProgress.every((p) => p.progressToken === progressTokenFor(ADDRESS_B))).toBe(true);
+    expect(droppedProgress.map((p) => p.message)).toEqual(progressOnChannel(ADDRESS_B).slice(progressB.length).map((p) => p.message));
   }, 60_000);
 });
