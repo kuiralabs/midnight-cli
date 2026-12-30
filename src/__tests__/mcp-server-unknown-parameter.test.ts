@@ -52,7 +52,7 @@ describe('a tool\'s schema, generated from its command\'s flags', () => {
     const { tools } = await client.listTools();
     const transfer = tools.find((tool) => tool.name === 'midnight_transfer')!;
     expect(Object.keys(transfer.inputSchema.properties ?? {})).toStrictEqual([
-      'to', 'amount', 'recipients', 'wallet', 'force-shielded', 'network', 'shielded', 'token', 'node', 'indexer-ws', 'proof-server',
+      'to', 'amount', 'recipients', 'wallet', 'force-shielded', 'network', 'shielded', 'token', 'node', 'indexer-ws', 'umbra', 'proof-server',
     ]);
     expect(transfer.inputSchema.properties!.network).toStrictEqual({
       type: 'string', enum: ['mainnet', 'preprod', 'preview', 'undeployed'], description: 'Network to send on (default: the selected one)',
@@ -91,7 +91,7 @@ describe('a tool\'s schema, generated from its command\'s flags', () => {
     expect(body).toMatchObject({ error: true, code: 'INVALID_ARGS' });
     expect(body.message).toBe(
       'Unknown parameter for midnight_grant_request: yes\n' +
-      'Its parameters: link, cap, per-call, max-coin, expires-in, wallet, network, node, indexer-ws, proof-server',
+      'Its parameters: link, cap, per-call, max-coin, expires-in, wallet, network, node, indexer-ws, umbra, proof-server',
     );
   }, 60_000);
 });
@@ -121,7 +121,7 @@ describe('a tool parameter outside the tool\'s schema', () => {
     // network is in the schema: transfer accepts --network and the tool passes it on.
     expect(body.message).toBe(
       'Unknown parameter for midnight_transfer: nodes\n' +
-      'Its parameters: to, amount, recipients, wallet, force-shielded, network, shielded, token, node, indexer-ws, proof-server',
+      'Its parameters: to, amount, recipients, wallet, force-shielded, network, shielded, token, node, indexer-ws, umbra, proof-server',
     );
     expect(body.token).toBeUndefined();
     expect(body.pending).toBeUndefined();

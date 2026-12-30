@@ -45,6 +45,7 @@ export const ENDPOINT_PARAMS = {
   node: { type: 'string', description: 'Node RPC URL (default: the configured one, or the network\'s)' },
   'indexer-ws': { type: 'string', description: 'Indexer WebSocket URL (default: the configured one, or the network\'s)' },
   'proof-server': { type: 'string', description: 'Proof server URL (default: the configured one, or the network\'s)' },
+  umbra: { type: 'string', description: 'UmbraDB module API URL: balances, transaction status and contract state are read from it (default: the configured one; none: the indexer)' },
 } as const satisfies Readonly<Record<string, ParamSchema>>;
 
 /** A flag agents never pass, and why: it only makes sense at a terminal, the server sets it, or nothing reads it. */

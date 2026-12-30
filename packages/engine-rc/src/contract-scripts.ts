@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import type { CallScript, DeployScript, ScriptParts, StateScript } from '@kuiralabs/midnight-cli-core/engine';
 import { type NetworkConfig, PRICE_TRANSACTION_METHOD, WAIT_LINE_EVERY_MS } from '@kuiralabs/midnight-cli-core';
+import { UMBRA_ROUTES } from '@kuiralabs/midnight-chain';
 
 /**
  * Every package a generated script imports, and the compact runtime the
@@ -477,21 +478,33 @@ if (typeof contractMod.ledger !== 'function') {
   fail(new Error('Contract module does not export a ledger() function'));
 }
 
-process.stderr.write('Querying contract state...\\n');
-const provider = indexerPublicDataProvider({
-  queryURL: process.env.${parts.indexerUrlEnv},
-  subscriptionURL: process.env.${parts.indexerWsUrlEnv},
-});
-
-const read = await provider.queryContractState(${JSON.stringify(opts.contractAddress)});
-if (!read) {
-  fail(new Error('No contract found at address ${opts.contractAddress}'));
+const umbra = process.env.${parts.umbraUrlEnv};
+let contractState;
+if (umbra) {
+  process.stderr.write('Querying contract state from UmbraDB...\\n');
+  const res = await fetch(\`\${umbra.replace(/\\/+$/, '')}${UMBRA_ROUTES.contractState}?address=0x${opts.contractAddress}\`, { headers: { accept: 'application/octet-stream' } });
+  if (res.status === 404) fail(new Error('No contract found at address ${opts.contractAddress}'));
+  if (!res.ok) fail(new Error(\`UmbraDB answered ${UMBRA_ROUTES.contractState} with HTTP \${res.status}\`));
+  process.stderr.write('Parsing ledger state...\\n');
+  contractState = ContractState.deserialize(new Uint8Array(await res.arrayBuffer()));
+} else {
+  process.stderr.write('Querying contract state...\\n');
+  const provider = indexerPublicDataProvider({
+    queryURL: process.env.${parts.indexerUrlEnv},
+    subscriptionURL: process.env.${parts.indexerWsUrlEnv},
+  });
+  const read = await provider.queryContractState(${JSON.stringify(opts.contractAddress)});
+  if (!read) {
+    fail(new Error('No contract found at address ${opts.contractAddress}'));
+  }
+  process.stderr.write('Parsing ledger state...\\n');
+  contractState = read.contractState.deserialize({ v9: ContractState });
 }
 
-process.stderr.write('Parsing ledger state...\\n');
-// The state comes as the bytes the ledger wrote; the compact runtime the
-// contract was compiled for decodes it, and ledger() reads its data (ChargedState).
-const state = contractMod.ledger(read.contractState.deserialize({ v9: ContractState }).data);
+// The state comes as the bytes the ledger wrote (the same from the indexer and
+// UmbraDB); the compact runtime the contract was compiled for decodes it, and
+// ledger() reads its data (ChargedState).
+const state = contractMod.ledger(contractState.data);
 
 // Extract scalar fields and map fields
 const fields = {};

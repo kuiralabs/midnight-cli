@@ -25,6 +25,11 @@ export const inspectCostDefinition: CommandDefinition = {
       help: ['--indexer-ws <url>            Indexer to read the latest block from'],
     },
     {
+      name: 'umbra',
+      takesValue: true,
+      help: ['--umbra <url>                 Accepted as other commands take it; unused here (the block is the indexer\'s)'],
+    },
+    {
       name: 'proof-server',
       takesValue: true,
       help: ['--proof-server <url>          Accepted as other commands take it; unused here'],
@@ -32,8 +37,8 @@ export const inspectCostDefinition: CommandDefinition = {
   ],
   help: {
     description: 'Display the chain\'s current block limits, from its latest block\'s ledger parameters',
-    usage: 'midnight inspect-cost [--network <name>] [--node <url>] [--indexer-ws <url>] [--proof-server <url>]',
-    flags: [{ flag: 'network' }, { flag: 'indexer-ws' }, { flag: 'node' }, { flag: 'proof-server' }],
+    usage: 'midnight inspect-cost [--network <name>] [--node <url>] [--indexer-ws <url>] [--umbra <url>] [--proof-server <url>]',
+    flags: [{ flag: 'network' }, { flag: 'indexer-ws' }, { flag: 'umbra' }, { flag: 'node' }, { flag: 'proof-server' }],
     examples: ['midnight inspect-cost', 'midnight inspect-cost --network undeployed --json'],
     jsonFields: {
       network: 'Network the limits were read from',

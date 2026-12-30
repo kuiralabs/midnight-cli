@@ -123,7 +123,7 @@ export async function makeSwapOffer(host: Host, options: MakeSwapOfferOptions): 
       await assertHolds(session, terms.give, options.log);
       steps.start('Splitting a coin worth exactly what the offer gives (a transfer to this wallet)...');
       const txHash = await session.submit(await session.splitCoin(terms.give));
-      const receipt = await receiptOfSubmitted(networkConfig.indexer, txHash, steps, signal, receiptWaitMs, 'Coin split');
+      const receipt = await receiptOfSubmitted(networkConfig, txHash, steps, signal, receiptWaitMs, 'Coin split');
       split = { txHash, ...(receipt === undefined ? {} : { receipt }) };
       steps.start('Waiting for the wallet to hold the new coin...');
       await awaitFreeCoin(session, terms.give, signal);

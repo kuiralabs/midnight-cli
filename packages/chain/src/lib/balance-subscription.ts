@@ -1,6 +1,8 @@
 import WebSocket from 'ws';
 import { assertEndpointUsable, endpointRefusalFromWsError, NATIVE_TOKEN_TYPE, BALANCE_CHECK_TIMEOUT_MS, CancelledError, NetworkError, SyncTimeoutError, type BalanceSummary } from '@kuiralabs/midnight-cli-core';
 
+import { fetchUmbraUnshieldedBalance } from './umbra-reads.ts';
+
 export type { BalanceSummary } from '@kuiralabs/midnight-cli-core';
 
 interface Utxo {
@@ -238,4 +240,20 @@ export function checkBalance(
  */
 export function isNativeToken(tokenType: string): boolean {
   return tokenType === NATIVE_TOKEN_TYPE;
+}
+
+/** Where an unshielded balance is read: UmbraDB when the network has one, else the indexer's subscription. A NetworkConfig is one. */
+export interface UnshieldedBalanceSource {
+  readonly indexerWS: string;
+  readonly umbra?: string;
+}
+
+/** An unshielded address's balance from `source`. `onProgress` is the indexer's only: UmbraDB answers in pages, without progress. */
+export function fetchUnshieldedBalance(
+  source: UnshieldedBalanceSource,
+  address: string,
+  onProgress?: (current: number, highest: number) => void,
+  signal?: AbortSignal,
+): Promise<BalanceSummary> {
+  return source.umbra === undefined ? checkBalance(address, source.indexerWS, onProgress, signal) : fetchUmbraUnshieldedBalance(source.umbra, address, signal);
 }

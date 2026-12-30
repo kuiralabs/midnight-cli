@@ -57,11 +57,17 @@ export const balanceDefinition: CommandDefinition = {
       help: ['--indexer-ws <url>  Custom indexer WebSocket URL'],
       agent: { type: 'string' },
     },
+    {
+      name: 'umbra',
+      takesValue: true,
+      help: ['--umbra <url>       UmbraDB module API to read the unshielded balance from instead of the indexer'],
+      agent: ENDPOINT_PARAMS.umbra,
+    },
     { name: 'proof-server', takesValue: true, help: ['--proof-server <url>', '                    Accepted like the other endpoints; a balance read proves nothing'], agent: ENDPOINT_PARAMS['proof-server'] },
   ],
   help: {
     description: 'Check a wallet\'s unshielded + shielded balance, or an address\'s unshielded balance',
-    usage: 'midnight balance [address] [--wallet <name|file> | --seed -] [--shielded] [--force-shielded] [--network <name>] [--no-cache] [--node <url>] [--indexer-ws <url>] [--proof-server <url>] [--verbose]',
+    usage: 'midnight balance [address] [--wallet <name|file> | --seed -] [--shielded] [--force-shielded] [--network <name>] [--no-cache] [--node <url>] [--indexer-ws <url>] [--umbra <url>] [--proof-server <url>] [--verbose]',
     flags: [
       '<address>           Check a specific address (unshielded only, no wallet sync)',
       '',
@@ -77,6 +83,7 @@ export const balanceDefinition: CommandDefinition = {
       { flag: 'network' },
       { flag: 'node' },
       { flag: 'indexer-ws' },
+      { flag: 'umbra' },
       { flag: 'proof-server' },
       { flag: 'verbose' },
     ],
@@ -112,6 +119,7 @@ export const balanceDefinition: CommandDefinition = {
           { flag: 'network' },
           { flag: 'force-shielded' },
           { flag: 'indexer-ws' },
+          { flag: 'umbra' },
           {
             name: 'full',
             schema: {

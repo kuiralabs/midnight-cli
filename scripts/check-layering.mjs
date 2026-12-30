@@ -84,7 +84,7 @@ const HOMES = [
   ['dev', /^ui\/(test-create-prompt|dev-keys)\.ts$/],
 
   ['chain', /^commands\/(status|tx)(\.definition)?\.ts$/],
-  ['chain', /^lib\/(node-rpc|chain-id|indexer-graphql|graphql-ws-subscription|event-tip|ledger-guard|node-ready|indexer-ready|proof-server-ready|proof-failure|chain-clock|endpoint-check|balance-subscription|tx-segments|tx-status|tx-receipt|offer-liveness)\.ts$/],
+  ['chain', /^lib\/(node-rpc|chain-id|indexer-graphql|graphql-ws-subscription|event-tip|ledger-guard|node-ready|indexer-ready|proof-server-ready|proof-failure|chain-clock|endpoint-check|balance-subscription|tx-segments|tx-status|tx-receipt|offer-liveness|umbra-reads)\.ts$/],
 
   ['wallet', /^commands\/(wallet|generate|address|genesis-address|info|balance|transfer|airdrop|dust|cache)(\.definition)?\.ts$/],
   ['wallet', /^lib\/(derivation|derive-address|wallet-config|seed-resolver|passphrase|passphrase-source|facade|wallet-data-repository|transfer|transfer-request|transfer-recipients|sync-eta|wallet-can-pay|wallet-create|airdrop|wallet-protector|chain-caches|wallet-paths|fork-schedule)\.ts$/],

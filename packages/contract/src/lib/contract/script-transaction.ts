@@ -3,7 +3,7 @@
 // reports it: txHash is the identifier, as every other command that submits
 // gives it and `mn tx status` takes it; the hash is the receipt's.
 
-import { receiptOf, type Receipt } from '@kuiralabs/midnight-chain';
+import { receiptOf, type Receipt, type TxStatusSource } from '@kuiralabs/midnight-chain';
 
 /** What a script reports of the transaction it submitted; neither on a run that submitted none. */
 export interface ScriptTransaction {
@@ -14,11 +14,11 @@ export interface ScriptTransaction {
 }
 
 /**
- * The transaction's identifier as txHash, with its receipt once the indexer at
- * `indexer` lists it; empty when the script reported none.
+ * The transaction's identifier as txHash, with its receipt once `source` (the
+ * network's indexer, or its UmbraDB) lists it; empty when the script reported none.
  */
-export async function reportedTransaction(reported: ScriptTransaction, indexer: string, signal?: AbortSignal): Promise<{ txHash?: string; receipt?: Receipt }> {
+export async function reportedTransaction(reported: ScriptTransaction, source: TxStatusSource, signal?: AbortSignal): Promise<{ txHash?: string; receipt?: Receipt }> {
   const identifier = reported.txId;
   if (identifier === undefined) return {};
-  return { txHash: identifier, receipt: await receiptOf(indexer, identifier, signal) };
+  return { txHash: identifier, receipt: await receiptOf(source, identifier, signal) };
 }

@@ -60,7 +60,7 @@ export async function callContract(host: Host, options: CallContractOptions): Pr
   return withCallScript(host, options, { running: `Calling ${circuit}...`, done: `${circuit} called`, failed: 'Call failed', paying: callPayment(options.request) }, async (call, target, cost) => {
     const { runCall } = await import('./runner.ts');
     const result = await runCall(call);
-    const transaction = await reportedTransaction(result, target.networkConfig.indexer, options.signal);
+    const transaction = await reportedTransaction(result, target.networkConfig, options.signal);
     const priced = cost();
     return {
       network: target.network,

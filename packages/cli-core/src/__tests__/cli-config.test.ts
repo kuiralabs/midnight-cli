@@ -2,11 +2,13 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { CorruptConfigError, loadCliConfig, saveCliConfig, getConfigValue, setConfigValue, unsetConfigValue, getValidConfigKeys, getBlockfrostProjectId } from '../lib/cli-config.ts';
-import { NetworkNotNamedError, RetiredNetworkError } from '../lib/network.ts';
-import { resolveNetworkName } from '../lib/resolve-network.ts';
+import { CorruptConfigError, loadCliConfig, saveCliConfig, getConfigValue, setConfigValue, unsetConfigValue, getValidConfigKeys, getBlockfrostProjectId, getEndpointOverridesForNetwork } from '../lib/cli-config.ts';
+import { applyEndpointOverrides, NetworkNotNamedError, RetiredNetworkError } from '../lib/network.ts';
+import { resolveNetwork, resolveNetworkName } from '../lib/resolve-network.ts';
 import { getCachePath, networkCacheFolder, walletCacheFileName } from '../lib/wallet-cache.ts';
 import { getDustCachePath } from '../lib/reader-cache-files.ts';
+import { parseArgs } from '../lib/argv.ts';
+import { settingsFromEnvironment } from '../lib/settings.ts';
 
 const TEST_DIR = path.join(os.tmpdir(), `midnight-cli-config-test-${process.pid}`);
 
@@ -737,5 +739,48 @@ describe('the config file\'s permissions', () => {
     setConfigValue('network', 'preview', root);
     expect(fs.statSync(root).mode & 0o777).toBe(0o700);
     expect(fs.statSync(path.join(root, 'config.json')).mode & 0o777).toBe(0o600);
+  });
+});
+
+describe('the umbra endpoint key', () => {
+  const readRaw = () => JSON.parse(fs.readFileSync(path.join(TEST_DIR, 'config.json'), 'utf-8'));
+
+  it('is a valid key, kept per network like the other endpoints', () => {
+    expect(getValidConfigKeys()).toContain('umbra');
+    setConfigValue('umbra', 'https://preprod.umbradb.com', TEST_DIR, 'preprod');
+    expect(readRaw().networks.preprod.umbra).toBe('https://preprod.umbradb.com');
+    expect(readRaw().umbra).toBeUndefined();
+    expect(getConfigValue('umbra', TEST_DIR, 'preprod')).toBe('https://preprod.umbradb.com');
+  });
+
+  it('never applies to another network', () => {
+    setConfigValue('umbra', 'https://preprod.umbradb.com', TEST_DIR, 'preprod');
+    expect(getConfigValue('umbra', TEST_DIR, 'undeployed')).toBeUndefined();
+    expect(getEndpointOverridesForNetwork(loadCliConfig(TEST_DIR), 'undeployed').umbra).toBeUndefined();
+    expect(getEndpointOverridesForNetwork(loadCliConfig(TEST_DIR), 'preprod').umbra).toBe('https://preprod.umbradb.com');
+  });
+
+  it('takes only an http or https URL', () => {
+    expect(() => setConfigValue('umbra', 'wss://preprod.umbradb.com', TEST_DIR, 'preprod')).toThrow('Must start with http:// or https://');
+    expect(() => setConfigValue('umbra', 'preprod.umbradb.com', TEST_DIR, 'preprod')).toThrow('Invalid URL for "umbra"');
+  });
+
+  it('is unset for its network', () => {
+    setConfigValue('umbra', 'https://preprod.umbradb.com', TEST_DIR, 'preprod');
+    unsetConfigValue('umbra', TEST_DIR, 'preprod');
+    expect(getConfigValue('umbra', TEST_DIR, 'preprod')).toBeUndefined();
+  });
+
+  it('reaches the network config a command resolves, and a flag wins over it', () => {
+    setConfigValue('umbra', 'https://preprod.umbradb.com', TEST_DIR, 'preprod');
+    const resolved = (...argv: string[]) => resolveNetwork({ args: parseArgs(['balance', '--network', 'preprod', ...argv]), configDir: TEST_DIR }, settingsFromEnvironment({ MN_NO_LOCAL_DETECT: '1', MN_BLOCKFROST_PROJECT_ID: 'nightpreprodAbCdEfGhIjKlMnOpQrStUvWxYz012' })).config;
+    expect(resolved().umbra).toBe('https://preprod.umbradb.com');
+    expect(resolved('--umbra', 'http://127.0.0.1:7777').umbra).toBe('http://127.0.0.1:7777');
+    // none reads from the indexer for this call, the configured one kept.
+    expect(resolved('--umbra', 'none').umbra).toBeUndefined();
+    const config = resolved('--umbra', 'none');
+    expect(applyEndpointOverrides(config, { umbra: 'none' }, 'preprod', TEST_DIR).umbra).toBeUndefined();
+    expect(applyEndpointOverrides(resolved(), {}, 'preprod', TEST_DIR).umbra).toBe('https://preprod.umbradb.com');
+    expect(getConfigValue('umbra', TEST_DIR, 'preprod')).toBe('https://preprod.umbradb.com');
   });
 });

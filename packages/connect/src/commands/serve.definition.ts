@@ -139,6 +139,11 @@ export const serveDefinition: CommandDefinition = {
       help: ['--indexer-ws <url>            Override indexer WebSocket URL'],
     },
     {
+      name: 'umbra',
+      takesValue: true,
+      help: ['--umbra <url>                 Override UmbraDB module API URL'],
+    },
+    {
       name: 'proof-server',
       takesValue: true,
       help: ['--proof-server <url>          Override proof server URL'],
@@ -154,6 +159,7 @@ export const serveDefinition: CommandDefinition = {
       { flag: 'proof-server' },
       { flag: 'node' },
       { flag: 'indexer-ws' },
+      { flag: 'umbra' },
       { flag: 'approve-all' },
       { flag: 'approve-fees' },
       { flag: 'max-fee' },

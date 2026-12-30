@@ -198,6 +198,6 @@ export async function transferNight(host: Host, source: WalletSource, options: T
     }
   }).catch(async (err: unknown) => { throw await explainProofFailure(err, networkConfig.proofServer, signal); });
 
-  const receipt = await receiptOfSubmitted(networkConfig.indexer, txHash, steps, signal, receiptWaitMs);
+  const receipt = await receiptOfSubmitted(networkConfig, txHash, steps, signal, receiptWaitMs);
   return { network, txHash, ...(receipt === undefined ? {} : { receipt }) };
 }

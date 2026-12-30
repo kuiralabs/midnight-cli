@@ -85,6 +85,7 @@ export function resolveNetwork(ctx: NetworkResolutionContext, settings: NetworkS
     node: getFlag(ctx.args, 'node') ?? configured.node,
     indexerWS: getFlag(ctx.args, 'indexer-ws') ?? configured['indexer-ws'],
     proofServer: getFlag(ctx.args, 'proof-server') ?? configured['proof-server'],
+    umbra: getFlag(ctx.args, 'umbra') ?? configured.umbra,
   };
   const config = resolveNetworkConfig(name, {
     given,

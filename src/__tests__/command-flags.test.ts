@@ -102,15 +102,15 @@ describe('the accepted flags match the code', () => {
   // Shared helpers that read flags on the command's behalf.
   const HELPER_FLAGS: Record<string, string[]> = {
     // resolveNetwork also takes each endpoint from its flag before config.
-    'resolveNetwork(': ['network', 'node', 'indexer-ws', 'proof-server'],
+    'resolveNetwork(': ['network', 'node', 'indexer-ws', 'proof-server', 'umbra'],
     'resolveNetworkName(': ['network'],
-    'resolvePayingTarget(': ['network', 'node', 'indexer-ws', 'proof-server'],
-    'networkChoiceFromArgs(': ['network', 'node', 'indexer-ws', 'proof-server'],
+    'resolvePayingTarget(': ['network', 'node', 'indexer-ws', 'proof-server', 'umbra'],
+    'networkChoiceFromArgs(': ['network', 'node', 'indexer-ws', 'proof-server', 'umbra'],
     // Reads the request's flags, and the network and endpoints.
-    'prepareGrant(': ['backup', 'cap', 'expires-in', 'max-coin', 'per-call', 'token', 'yes', 'network', 'node', 'indexer-ws', 'proof-server', 'wallet'],
+    'prepareGrant(': ['backup', 'cap', 'expires-in', 'max-coin', 'per-call', 'token', 'yes', 'network', 'node', 'indexer-ws', 'proof-server', 'umbra', 'wallet'],
     // The swap request's terms and expiry, and the network and endpoints.
-    'prepareMake(': ['give', 'give-token', 'want', 'want-token', 'expires-in', 'out', 'for', 'network', 'node', 'indexer-ws', 'proof-server'],
-    'prepareTake(': ['give', 'give-token', 'want', 'want-token', 'network', 'node', 'indexer-ws', 'proof-server'],
+    'prepareMake(': ['give', 'give-token', 'want', 'want-token', 'expires-in', 'out', 'for', 'network', 'node', 'indexer-ws', 'proof-server', 'umbra'],
+    'prepareTake(': ['give', 'give-token', 'want', 'want-token', 'network', 'node', 'indexer-ws', 'proof-server', 'umbra'],
     // The same, without the network: the handler gives it to the library function.
     'makeTermsOf(': ['give', 'give-token', 'want', 'want-token', 'expires-in', 'out', 'for'],
     'termsOf(': ['give', 'give-token', 'want', 'want-token'],

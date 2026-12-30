@@ -54,6 +54,7 @@ const TEST_PARTS: ScriptParts = {
   witnessCandidates: [],
   indexerUrlEnv: 'MN_TEST_INDEXER_URL',
   indexerWsUrlEnv: 'MN_TEST_INDEXER_WS_URL',
+  umbraUrlEnv: 'MN_TEST_UMBRA_URL',
   contractArgsFn: 'const readContractArgsFile = () => [];',
   callPrivateStateFn: 'const callPrivateStateOptions = async () => ({});',
   contractArgsFileEnv: 'MN_TEST_CONTRACT_ARGS_FILE',

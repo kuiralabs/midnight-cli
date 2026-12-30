@@ -73,6 +73,7 @@ describe('config command — error handling', () => {
       ['proof-server', '(not set)'],
       ['node', 'ws://127.0.0.1:29944'],
       ['indexer-ws', '(not set)'],
+      ['umbra', '(not set)'],
       ['wallet', '(not set)'],
       ['blockfrost-project-id', expect.stringMatching(/^nightpreprod.*\(preprod\)$/)],
       ['account-artifacts', '(not set)'],
@@ -90,7 +91,7 @@ describe('config command — error handling', () => {
     expect(JSON.parse(io.stdout())).toMatchObject({ action: 'get', values: { network: 'undeployed', node: null, wallet: null } });
     io.clearStdout();
     await cliCall(configCommand, parseArgs(['config', 'get', '--network', 'preview', '--json']));
-    expect(JSON.parse(io.stdout())).toEqual({ action: 'get', network: 'preview', values: { 'proof-server': null, node: 'ws://n.example', 'indexer-ws': null, 'blockfrost-project-id': null } });
+    expect(JSON.parse(io.stdout())).toEqual({ action: 'get', network: 'preview', values: { 'proof-server': null, node: 'ws://n.example', 'indexer-ws': null, umbra: null, 'blockfrost-project-id': null } });
   });
 
   it('throws when key is missing for set', async () => {

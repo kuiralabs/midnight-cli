@@ -2,7 +2,7 @@
 // submits, in the words mn has always shown, and its receipt after.
 
 import type { ProgressSteps } from '@kuiralabs/midnight-cli-core';
-import { type Receipt, receiptOf } from '@kuiralabs/midnight-chain';
+import { type Receipt, receiptOf, type TxStatusSource } from '@kuiralabs/midnight-chain';
 
 /** Says a sync's progress as "`label`... N%", and "`label`..." once it reaches the tip. */
 export function saySyncPercent(steps: ProgressSteps, label: string, applied: number, highest: number): void {
@@ -29,15 +29,15 @@ function elapsedText(elapsedMs: number): string {
 }
 
 /**
- * The submitted transaction `txHash` once the indexer at `indexer` lists it,
+ * The submitted transaction `txHash` once `source` (the network's indexer, or its UmbraDB) lists it,
  * or why it is missing; undefined, without asking, when `waitMs` is 0. Then
  * the step is done, saying `doneMessage`.
  */
-export async function receiptOfSubmitted(indexer: string, txHash: string, steps: ProgressSteps, signal: AbortSignal | undefined, waitMs: number, doneMessage = 'Transaction submitted'): Promise<Receipt | undefined> {
+export async function receiptOfSubmitted(source: TxStatusSource, txHash: string, steps: ProgressSteps, signal: AbortSignal | undefined, waitMs: number, doneMessage = 'Transaction submitted'): Promise<Receipt | undefined> {
   let receipt: Receipt | undefined;
   if (waitMs > 0) {
     steps.update('Waiting for the indexer to list it...');
-    receipt = await receiptOf(indexer, txHash, signal, waitMs);
+    receipt = await receiptOf(source, txHash, signal, waitMs);
   }
   steps.done(doneMessage);
   return receipt;

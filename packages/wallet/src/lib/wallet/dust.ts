@@ -3,7 +3,7 @@
 // restores from instead of syncing it cold.
 
 import { type Host, throwIfCancelled, type NetworkName, networkTargetOf, progressSteps, withCallSdkWarnings, type DustExportResult, eventsReadLine, type DustReadiness, dustReadiness } from '@kuiralabs/midnight-cli-core';
-import { assertEndpointsReachable, assertNetworkReady, checkBalance, endpointsOf, explainProofFailure, type Receipt, RECEIPT_WAIT_MS, receiptOf } from '@kuiralabs/midnight-chain';
+import { assertEndpointsReachable, assertNetworkReady, endpointsOf, fetchUnshieldedBalance, explainProofFailure, type Receipt, RECEIPT_WAIT_MS, receiptOf } from '@kuiralabs/midnight-chain';
 import { seedOf, type WalletSource } from '../seed-resolver.ts';
 import { networkChoiceOf, unshieldedAddressOf, type WalletCallOptions, type WalletOpened } from './wallet-call.ts';
 
@@ -60,7 +60,7 @@ export async function readDustStatus(host: Host, source: WalletSource, options: 
   steps.start(`Checking registration on ${network}...`);
   // A read needs the indexer alone.
   await assertEndpointsReachable(endpointsOf(networkConfig, { node: false }), { signal });
-  const { registeredUtxos, unregisteredUtxos } = await checkBalance(address, networkConfig.indexerWS, (current, highest) => {
+  const { registeredUtxos, unregisteredUtxos } = await fetchUnshieldedBalance(networkConfig, address, (current, highest) => {
     if (highest > 0) {
       const pct = Math.min(Math.round((current / highest) * 100), 100);
       steps.update(pct >= 100 ? 'Checking registration...' : `Checking registration... ${pct}%`);
@@ -155,7 +155,7 @@ export async function registerDust(host: Host, source: WalletSource, options: Re
   let receipt: Receipt | undefined;
   if (result.txHash && receiptWaitMs > 0) {
     steps.update('Waiting for the indexer to list it...');
-    receipt = await receiptOf(networkConfig.indexer, result.txHash, signal, receiptWaitMs);
+    receipt = await receiptOf(networkConfig, result.txHash, signal, receiptWaitMs);
   }
   steps.done(result.alreadyAvailable ? 'Dust already available' : 'Dust registration complete');
   return {

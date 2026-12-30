@@ -17,6 +17,8 @@ import { readAddressBalance, readWalletBalance, type UnshieldedRead } from '../l
 import type { WalletOpened } from '../lib/wallet/wallet-call.ts';
 import { saveWalletConfig } from '../../../../test-support/plain-wallet.ts';
 import { startRefusingEndpoint, startStandInIndexer, type StandInIndexer } from '../../../../test-support/stand-in-indexer.ts';
+import { startLocalUmbra } from '../../../../test-support/local-umbra.ts';
+import { UMBRA_HEAD, UMBRA_OUTPUTS } from '../../../../test-support/fixtures/umbra-preprod.ts';
 
 const PASSPHRASE = 'correct horse battery staple';
 const SEED_A = 'a1'.repeat(32);
@@ -65,6 +67,20 @@ describe('readAddressBalance', () => {
     expect(said.filter((event) => event.kind === 'update').map((event) => event.message)).toContain('Syncing transactions... 100%');
     expect(said.at(-1)).toEqual({ kind: 'done', message: 'Synced 2 transactions' });
     expect(indexer.subscriptions.map((s) => s.address)).toEqual([address]);
+  });
+
+  it('reads from UmbraDB, not the indexer, when the call names one', async () => {
+    const umbra = await startLocalUmbra((route) => ({ body: route === '/chain/head' ? UMBRA_HEAD : UMBRA_OUTPUTS }));
+    try {
+      const address = rcKeys.unshieldedAddress(Buffer.from(SEED_A, 'hex'), 'undeployed');
+      const result = await readAddressBalance(programHost('a'), address, { ...endpoints(), umbra: umbra.url, forceFresh: true });
+
+      expect(result).toEqual({ address, network: 'undeployed', balances: new Map([[NATIVE_TOKEN_TYPE, 15_400_000_000n]]), utxoCount: 2, txCount: 6 });
+      expect(umbra.requests.map((r) => [r.path, r.query.address])).toEqual([['/chain/head', undefined], ['/unshielded/outputs', address]]);
+      expect(indexer.subscriptions).toEqual([]);
+    } finally {
+      await umbra.close();
+    }
   });
 
   it('refuses a network other than the one the address is for, as a usage error, before reading', async () => {

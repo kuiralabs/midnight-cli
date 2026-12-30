@@ -119,6 +119,7 @@ export default async function serveCommand(args: ParsedArgs, ctx: CallContext): 
     proofServer: getFlag(args, 'proof-server'),
     node: getFlag(args, 'node'),
     indexerWS: getFlag(args, 'indexer-ws'),
+    umbra: getFlag(args, 'umbra'),
   }, networkName, root);
 
   // The indexer and the node answer before the wallet syncs: the wallet SDK

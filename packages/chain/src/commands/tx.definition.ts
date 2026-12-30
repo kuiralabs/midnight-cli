@@ -39,6 +39,12 @@ export const txDefinition: CommandDefinition = {
       agent: ENDPOINT_PARAMS['indexer-ws'],
     },
     {
+      name: 'umbra',
+      takesValue: true,
+      help: ['--umbra <url>                 UmbraDB module API to read the status from instead of the indexer'],
+      agent: ENDPOINT_PARAMS.umbra,
+    },
+    {
       name: 'proof-server',
       takesValue: true,
       help: ['--proof-server <url>          Proof server endpoint (accepted like every command\'s; unused)'],
@@ -57,6 +63,7 @@ export const txDefinition: CommandDefinition = {
       { flag: 'network' },
       { flag: 'node' },
       { flag: 'indexer-ws' },
+      { flag: 'umbra' },
       { flag: 'proof-server' },
       '--json                        Output structured JSON',
     ],
