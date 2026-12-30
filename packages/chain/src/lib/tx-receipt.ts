@@ -17,9 +17,10 @@ export type Receipt =
 
 /**
  * The receipt of a transaction this call submitted (`txId`, its hash or
- * identifier), from `source` (the network's indexer, or its UmbraDB). Never throws: the transaction is submitted whatever the indexer
- * says, so a lagging or unreachable indexer, or the call's cancellation, gives
- * a receipt that says why it is missing.
+ * identifier), from `source` (the network's indexer, or its UmbraDB). Never
+ * throws: the transaction is submitted whatever `source` says, so a lagging or
+ * unreachable one, or the call's cancellation, gives a receipt that says why it
+ * is missing.
  */
 export async function receiptOf(source: TxStatusSource, txId: string, signal?: AbortSignal, waitMs: number = RECEIPT_WAIT_MS): Promise<Receipt> {
   try {

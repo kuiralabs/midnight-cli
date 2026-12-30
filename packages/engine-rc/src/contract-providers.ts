@@ -45,7 +45,7 @@ function decodeStateBytes(bytes: Uint8Array): ContractState | ContractStateV8 {
   return ledgerVersionOfContractState(bytes) === 'v8' ? ContractStateV8.deserialize(bytes) : ContractState.deserialize(bytes);
 }
 
-/** The decoded state as JSON; a failure `decodeFailure` reads as the bytes not decoding is CONTRACT_STATE_UNREADABLE, with what the ledger said. */
+/** The decoded state as JSON. A decode error that `decodeFailure` names a reason for throws CONTRACT_STATE_UNREADABLE with that reason; any other is rethrown. */
 function decodedOrUnreadable(address: string, decode: () => ContractState | ContractStateV8, decodeFailure: (err: unknown) => string | undefined): RawStateValue {
   let decoded;
   try {

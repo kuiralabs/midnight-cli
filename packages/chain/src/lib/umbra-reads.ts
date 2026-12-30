@@ -17,7 +17,7 @@ export const UMBRA_ROUTES = {
 } as const;
 
 const QUERY_TIMEOUT_MS = 10_000;
-/** How many outputs a page of an address's asks for: the most the route serves. */
+/** Outputs asked for per page: the most the route serves. */
 const OUTPUTS_PAGE_LIMIT = 1000;
 
 /** UmbraDB's answer to a request it refuses: `{ error: { code, message } }`. */

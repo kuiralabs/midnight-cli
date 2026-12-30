@@ -132,7 +132,7 @@ export interface TransactionStatusOptions {
   /** Where to read it: the network's indexer, or its UmbraDB when it has one. */
   source: TxStatusSource;
   ref: TxReference;
-  /** Ask until the indexer has the transaction or `timeoutMs` passes; otherwise ask once. */
+  /** Ask until `source` has the transaction or `timeoutMs` passes; otherwise ask once. */
   wait?: boolean;
   /** How long `wait` asks, in milliseconds (TX_STATUS_WAIT_MS when not given). */
   timeoutMs?: number;
@@ -141,10 +141,10 @@ export interface TransactionStatusOptions {
 }
 
 /**
- * What became of a transaction: what the indexer knows of it now, or, with
+ * What became of a transaction: what `source` knows of it now, or, with
  * `wait`, once it lists it or the time passes. Throws CancelledError when
  * `signal` cancels it (a call cancelled already never asks), and
- * IndexerQueryError when the indexer can't answer.
+ * IndexerQueryError when `source` can't answer.
  */
 export async function transactionStatus(options: TransactionStatusOptions): Promise<TransactionStatus> {
   const { source, ref, wait = false, timeoutMs = TX_STATUS_WAIT_MS, signal } = options;
