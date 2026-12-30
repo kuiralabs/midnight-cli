@@ -42,6 +42,7 @@ export declare function isDustTimelineEmpty(indexerHttpUrl: string, indexerWS: s
 export declare function isStreamEmpty(indexerWS: string, stream: LedgerEventStream): Promise<boolean>;
 export type LedgerEventStream = 'dust' | 'zswap';
 export declare function subscribeGraphqlWs<TResult>(wsUrl: string, sub: GraphqlWsSubscription<TResult>): Promise<TResult>;
+export declare const FIRST_EVENT_TIMEOUT_MS = 60000;
 export declare function queryIndexer<TData>(indexerHttpUrl: string, query: string, variables: Record<string, unknown> | undefined, timeoutMs: number, signal?: AbortSignal): Promise<TData>;
 export declare function waitForAddressFunded(indexerWS: string, address: string, opts?: WaitForIndexerOptions): Promise<void>;
 export declare function assertLedger9StackReachable(networkName: string, network: NetworkConfig, probes?: StackProbes): Promise<void>;

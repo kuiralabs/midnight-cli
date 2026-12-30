@@ -10,7 +10,8 @@ import {
 } from '../dust-sync-native.ts';
 import { emptyDustLedgerState } from '../dust-ledger-state.ts';
 import { DUST_STATE_OWNED_HEX } from './fixtures/dust-state-owned.ts';
-import { settingsFromEnvironment } from '@kuiralabs/midnight-cli-core';
+import { EndpointLimitError, NetworkError, isTransientNetworkFailure, settingsFromEnvironment } from '@kuiralabs/midnight-cli-core';
+import { sidecarFailure } from '../wallet-data-repository.ts';
 
 // The settings a host reading the environment gives its engine: what each test sets there.
 const envSettings = () => settingsFromEnvironment(process.env);
@@ -187,7 +188,7 @@ describe('runDustSyncNative exit handling (fake sidecar binary)', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  function fakeSidecar(exitCode: number): void {
+  function fakeSidecar(exitCode: number, stderr = ''): void {
     dir = mkdtempSync(join(tmpdir(), 'mn-fake-sidecar-'));
     const cp = JSON.stringify({
       ledger: 9, dust_state: DUST_STATE_OWNED_HEX, last_applied_event_id: 7, owned_generation_indices: [],
@@ -200,6 +201,7 @@ describe('runDustSyncNative exit handling (fake sidecar binary)', () => {
       'cat > /dev/null',
       'while [ $# -gt 0 ]; do if [ "$1" = "--out" ]; then OUT="$2"; fi; shift; done',
       `printf '%s' '${cp}' > "$OUT"`,
+      ...(stderr === '' ? [] : [`echo '${stderr}' >&2`]),
       `exit ${exitCode}`,
     ].join('\n'), { mode: 0o755 });
     process.env.MN_DUST_SYNC_BIN = bin;
@@ -226,6 +228,21 @@ describe('runDustSyncNative exit handling (fake sidecar binary)', () => {
     await expect(runDustSyncNative(seed, network, {
       root: join(dir, '.midnight'), startFromId: 1_001, initialState: emptyDustLedgerState(8), settings: envSettings(),
     })).rejects.toThrow(SidecarLedgerMismatchError);
+  });
+
+  it('passes the Dust stream\'s last event id when it is known, and nothing when it is not', async () => {
+    fakeSidecar(0);
+    await runDustSyncNative(seed, network, { root: join(dir, '.midnight'), startFromId: 0, eventTip: 41, settings: envSettings() });
+    expect(readFileSync(join(dir, 'args'), 'utf-8')).toMatch(/--event-tip 41(\s|$)/);
+    await runDustSyncNative(seed, network, { root: join(dir, '.midnight'), startFromId: 0, eventTip: null, settings: envSettings() });
+    expect(readFileSync(join(dir, 'args'), 'utf-8')).not.toContain('--event-tip');
+  });
+
+  it('a run the indexer stopped for its limit is the endpoint limit error, not a short read taken as done', async () => {
+    fakeSidecar(0, 'dust-sync: rate-limited: the indexer closed the stream (WebSocket close 1008, "rate limit exceeded"); stopping at event 7');
+    const run = runDustSyncNative(seed, { ...network, indexerWS: 'wss://midnightgraphql1abc.midnight-preprod.midnight-graphql-m1.dmtr.host/api/v4/graphql/ws' }, { root: join(dir, '.midnight'), startFromId: 0, settings: envSettings() });
+    await expect(run).rejects.toBeInstanceOf(EndpointLimitError);
+    await expect(run).rejects.toThrow('***.midnight-preprod.midnight-graphql-m1.dmtr.host closed the indexer stream (WebSocket close 1008, "rate limit exceeded"): its rate limit or plan limit is spent.');
   });
 
   it('rejects a failed run even though a checkpoint file exists, so the caller falls back', async () => {
@@ -330,5 +347,21 @@ describe("the sidecar's own checkpoint file", () => {
   it('ignores a checkpoint an earlier ledger-8 sidecar wrote, so it is never resumed', () => {
     expect(readCheckpointCursor(write({ last_applied_event_id: 1_500_000 }))).toBe(-2);
     expect(readCheckpointCursor(write({ ledger: 8, last_applied_event_id: 1_500_000 }))).toBe(-2);
+  });
+});
+
+describe('a failed sidecar run on a hosted network, as mn reports it', () => {
+  const DEMETER_WS = 'wss://midnightgraphql1abc.midnight-preprod.midnight-graphql-m1.dmtr.host/api/v4/graphql/ws';
+
+  it("an indexer's 429 is its limit, reported at once rather than retried as a dropped connection", () => {
+    const err = sidecarFailure(new Error('dust-sync exited 2: ***.midnight-preprod.midnight-graphql-m1.dmtr.host/api/v4/graphql: status code 429'), DEMETER_WS);
+    expect(err).toBeInstanceOf(EndpointLimitError);
+    expect(isTransientNetworkFailure(err)).toBe(false);
+  });
+
+  it('a connection that failed is a network error, retried', () => {
+    const err = sidecarFailure(new Error('dust-sync exited 2: ws connect: connection refused'), DEMETER_WS);
+    expect(err).toBeInstanceOf(NetworkError);
+    expect(isTransientNetworkFailure(err)).toBe(true);
   });
 });

@@ -13,6 +13,15 @@ All notable changes to midnight-wallet-cli will be documented in this file.
   - **MCP:** the tools' descriptions and the skills say "approved at mn serve", not "at mn serve's terminal"; `APPROVAL_REFUSED`'s summary likewise.
   - **Library:** connect's `ToolApprover` is an object (`where`, `approve(request, signal)`) answering `ToolApprovalAnswer`; connect exports `commandToolApprover`, `localToolApprover`, `approvalRequestJson` and `LOCAL_NETWORK` beside `terminalToolApprover`.
 
+### Fixed
+
+- **An indexer that stops serving a stream is reported, never waited on in silence or taken for caught up.** Found on Demeter's preprod indexer, which closes a subscription after a few hundred events (WebSocket close 1008, "rate limit exceeded"): `mn balance` showed the same shielded event for minutes and `mn dust register` sat at "0 read" until its 10-minute ceiling, with no error.
+  - A close for the server's limit (1008 or 1013 naming a limit, or 4429), and an HTTP 429 from an endpoint other than Blockfrost, now fail with `ENDPOINT_LIMIT_REACHED` naming the host, instead of being retried as a dropped connection. Blockfrost's keep `BLOCKFROST_LIMIT_REACHED`.
+  - A stream that closes abnormally before any event, or a connection the indexer takes and never acknowledges within 15 s, fails as a `NETWORK_ERROR` (retried like any dropped connection), never ends as an empty, caught-up stream.
+  - A read that resumes behind the indexer's last event (read before the subscription) no longer counts silence as caught up: no event within 60 s fails. One at the last event still finishes at once. This holds for the shielded and Dust readers and the native Dust sidecar (`--event-tip`), so a quiet indexer can't leave a stale balance.
+  - The sidecar's platform packages are 0.2.0-rc.1.
+- **A key in an endpoint's hostname is hidden like a Blockfrost project id.** Demeter carries the user's key as the first label of its hosts (`<key>.midnight-preprod.midnight-graphql-m1.dmtr.host`): `mn config set indexer-ws|node` printed it in full, as did errors. It now shows as `***`, and `mn serve` gives a dApp such endpoints only when the operator approves, as it does Blockfrost's.
+
 ## [0.7.0-rc.2] - 2026-12-27
 
 ### Fixed

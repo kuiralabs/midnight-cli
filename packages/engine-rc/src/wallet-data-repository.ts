@@ -19,7 +19,7 @@
 
 import { Buffer } from 'node:buffer';
 import { isColdStartRace, loadWalletCache, saveWalletCache, clearWalletCache, validateWalletCacheChainId, type WalletCacheData, bindCachesToIndexer, describeIndexerChange, type CachedReadOptions, type DustBalance, type EngineHost, type ReadOptions, type UnshieldedView } from '@kuiralabs/midnight-cli-core/engine';
-import { throwIfCancelled, type NetworkConfig, type NetworkName, isValidNetworkName, clearDustDirectCache, type VerboseLog, type NoticeSink, clearShieldedDirectCache, isTransientNetworkFailure, NetworkError, redactProjectId, sleep, SyncTimeoutError, TRANSIENT_RETRY_DELAYS_MS, type WaitSink, eventsReadLine, eventsReadDoneLine, type EventReadProgress, sayWhileRunning, secondsText } from '@kuiralabs/midnight-cli-core';
+import { throwIfCancelled, endpointRefusal, type NetworkConfig, type NetworkName, isValidNetworkName, clearDustDirectCache, type VerboseLog, type NoticeSink, clearShieldedDirectCache, isTransientNetworkFailure, NetworkError, redactProjectId, sleep, SyncTimeoutError, TRANSIENT_RETRY_DELAYS_MS, type WaitSink, eventsReadLine, eventsReadDoneLine, type EventReadProgress, sayWhileRunning, secondsText } from '@kuiralabs/midnight-cli-core';
 
 import { type FacadeState } from '@midnightntwrk/wallet-sdk/facade';
 import {
@@ -136,6 +136,8 @@ export interface RepoDeps {
       initialRetention?: DustRetention;
       /** The chain tip's protocol version, read before the sync; null when unknown. */
       chainProtocolVersion: bigint | null;
+      /** The Dust stream's last event id, read before the sync; null when unknown. A read behind it that gets no event fails rather than counting as caught up. */
+      eventTip?: number | null;
       signal?: AbortSignal;
       /** The events read, the indexer's last id, and, from a reader that knows them, the id of the last read and the id the read began at. */
       onProgress?: (applied: number, max: number, lastId?: number, firstId?: number) => void;
@@ -465,7 +467,8 @@ export class WalletDataRepository {
     let cached = opts.forceFresh ? null : loadDustCache(networkName, pubkeyHex, opts.root);
     // A cursor past the chain's latest event: the chain was reset under the
     // cache (the genesis check above can't tell when the hash is reused).
-    if (cached && isCursorBeyondTip(cached.lastAppliedEventId, await this.fetchEventTip(network.indexerWS, 'dust'))) {
+    const eventTip = await this.fetchEventTip(network.indexerWS, 'dust');
+    if (cached && isCursorBeyondTip(cached.lastAppliedEventId, eventTip)) {
       clearDustDirectCache(networkName, pubkeyHex, opts.root);
       cached = null;
     }
@@ -530,6 +533,7 @@ export class WalletDataRepository {
             initialState: cached?.state,
             initialRetention: cached?.retention,
             chainProtocolVersion,
+            eventTip,
             signal: opts.signal,
             log: opts.log,
             onProgress: (applied, max, lastId, firstId) => {
@@ -975,7 +979,7 @@ function nativeOrWasmDustFetcher(host: EngineHost): NonNullable<RepoDeps['fetchD
         // On a hosted network the in-process reader can't finish what the
         // sidecar didn't: the failure is reported (the read resumes from its
         // checkpoint), never left to a WASM read that runs on for hours.
-        if (isHostedNetwork(network)) throw sidecarFailure(err as Error);
+        if (isHostedNetwork(network)) throw sidecarFailure(err as Error, network.indexerWS);
         why = `the dust-sync sidecar failed: ${(err as Error).message}`;
       }
     }
@@ -991,8 +995,13 @@ function nativeOrWasmDustFetcher(host: EngineHost): NonNullable<RepoDeps['fetchD
 /** The sidecar's words for an indexer it couldn't read from (after its own retries). */
 const SIDECAR_CONNECTION_FAILURE = /params query|ws connect|ws request|subscription error|status code \d{3}|connection|timed out|dns|network/i;
 
-/** A failed sidecar run as mn reports it: a NETWORK_ERROR when it couldn't read from the indexer, else as it is. */
-export function sidecarFailure(err: Error): Error {
+/**
+ * A failed sidecar run as mn reports it: the endpoint's limit when the indexer
+ * answered 429 (retrying only spends it again), a NETWORK_ERROR when it
+ * couldn't read from the indexer, else as it is.
+ */
+export function sidecarFailure(err: Error, indexerWS: string): Error {
+  if (/status code 429\b/.test(err.message)) return endpointRefusal(indexerWS, 429) ?? err;
   if (!SIDECAR_CONNECTION_FAILURE.test(err.message)) return err;
   return new NetworkError(`The dust-sync sidecar couldn't read the Dust history from the indexer: ${err.message}`, { cause: err });
 }

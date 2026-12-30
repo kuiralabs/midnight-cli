@@ -156,6 +156,25 @@ export class BlockfrostLimitError extends Error {
   }
 }
 
+/**
+ * An endpoint other than Blockfrost is holding the user back: it answered
+ * HTTP 429, or closed an indexer stream for its rate limit.
+ */
+export class EndpointLimitError extends Error {
+  readonly code = 'ENDPOINT_LIMIT_REACHED';
+
+  constructor(url: string, refusal: string) {
+    const hostname = redactProjectId(parsed(url)?.hostname ?? url);
+    super(
+      `${hostname} ${refusal}: its rate limit or plan limit is spent.\n`
+      + "Wait and run the command again, raise the endpoint's plan with its provider, or use another endpoint "
+      + '(--indexer-ws or --node, or midnight config set indexer-ws|node <url>).',
+    );
+    this.name = 'EndpointLimitError';
+    Object.setPrototypeOf(this, EndpointLimitError.prototype);
+  }
+}
+
 /** The endpoint was shut down by whoever ran it. */
 export class EndpointShutDownError extends Error {
   readonly code = 'ENDPOINT_SHUT_DOWN';
@@ -177,7 +196,7 @@ export class EndpointShutDownError extends Error {
 /** Whether an error is one of this module's: an endpoint that can't serve the request as it is configured. */
 export function isEndpointError(err: unknown): boolean {
   return err instanceof BlockfrostProjectIdRequiredError || err instanceof BlockfrostProjectIdRejectedError
-    || err instanceof BlockfrostLimitError || err instanceof EndpointShutDownError;
+    || err instanceof BlockfrostLimitError || err instanceof EndpointLimitError || err instanceof EndpointShutDownError;
 }
 
 /**
@@ -200,7 +219,8 @@ export function assertEndpointUsable(url: string): void {
 export function endpointRefusal(url: string, status: number): Error | undefined {
   if (status === 410) return new EndpointShutDownError(url);
   const target = parsed(url);
-  if (target === undefined || !isBlockfrostUrl(url)) return undefined;
+  if (target === undefined) return undefined;
+  if (!isBlockfrostUrl(url)) return status === 429 ? new EndpointLimitError(url, 'answered HTTP 429 (too many requests)') : undefined;
   const network = blockfrostNetworkOfUrl(target) ?? 'this network';
   if (status === 403) {
     return target.searchParams.get(PROJECT_ID_PARAM) ? new BlockfrostProjectIdRejectedError(network) : new BlockfrostProjectIdRequiredError(network);
@@ -215,6 +235,18 @@ export function endpointRefusalFromWsError(url: string, error: unknown): Error |
   return status === undefined ? undefined : endpointRefusal(url, Number(status));
 }
 
+/**
+ * What a WebSocket close means when the server closes an indexer stream for
+ * its limits: 1008 (policy) or 1013 (try again later) with a reason naming a
+ * limit, or a 4429 (an application's 429). Undefined for any other close.
+ */
+export function endpointRefusalFromWsClose(url: string, code: number, reason: string): Error | undefined {
+  const namesLimit = /rate.?limit|too many|quota|limit exceeded/i.test(reason);
+  if (!(code === 4429 || ((code === 1008 || code === 1013) && namesLimit))) return undefined;
+  if (isBlockfrostUrl(url)) return new BlockfrostLimitError(429);
+  return new EndpointLimitError(url, `closed the indexer stream (WebSocket close ${code}${reason === '' ? '' : `, "${reason}"`})`);
+}
+
 // The value is whatever URL-safe characters follow the parameter's name, so the text after a URL is left as it was.
 const PROJECT_ID_IN_URL = new RegExp(`([?&]${PROJECT_ID_PARAM}=)[A-Za-z0-9_.~%-]+`, 'g');
 const BARE_PROJECT_ID = new RegExp(`\\b(${Object.values(BLOCKFROST_NETWORKS).map(({ prefix }) => prefix).join('|')})[A-Za-z0-9]{12,}\\b`, 'g');
@@ -222,14 +254,19 @@ const BARE_PROJECT_ID = new RegExp(`\\b(${Object.values(BLOCKFROST_NETWORKS).map
 /** The marker a hidden project id is replaced with. */
 export const REDACTED = '***';
 
-/** The text with every project id in it hidden: in a URL's query, or standing alone. */
+// Demeter (TxPipe) puts the user's key in the hostname's first label:
+// <key>.midnight-preprod.midnight-graphql-m1.dmtr.host.
+const DEMETER_HOST_SUFFIX = '.dmtr.host';
+const DEMETER_KEY_IN_HOST = /\b[A-Za-z0-9]+(?=\.midnight-[a-z0-9]+\.[a-z0-9-]+\.dmtr\.host\b)/g;
+
+/** The text with every project id and endpoint key in it hidden: in a URL's query or hostname, or standing alone. */
 export function redactProjectId(text: string): string {
-  return text.replace(PROJECT_ID_IN_URL, `$1${REDACTED}`).replace(BARE_PROJECT_ID, `$1${REDACTED}`);
+  return text.replace(PROJECT_ID_IN_URL, `$1${REDACTED}`).replace(BARE_PROJECT_ID, `$1${REDACTED}`).replace(DEMETER_KEY_IN_HOST, REDACTED);
 }
 
 /** Whether the text holds something `redactProjectId` would hide. Cheap, for output paths. */
 export function mayHoldProjectId(text: string): boolean {
-  return text.includes(`${PROJECT_ID_PARAM}=`) || Object.values(BLOCKFROST_NETWORKS).some(({ prefix }) => text.includes(prefix));
+  return text.includes(`${PROJECT_ID_PARAM}=`) || text.includes(DEMETER_HOST_SUFFIX) || Object.values(BLOCKFROST_NETWORKS).some(({ prefix }) => text.includes(prefix));
 }
 
 /** A project id as mn shows it: its network's prefix and its last four characters. */

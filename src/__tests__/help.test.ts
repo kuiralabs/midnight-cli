@@ -253,6 +253,7 @@ describe('help — the lists come from the registry', () => {
       { code: 'BLOCKFROST_PROJECT_ID_REQUIRED', exitCode: 4 },
       { code: 'BLOCKFROST_PROJECT_ID_REJECTED', exitCode: 4 },
       { code: 'BLOCKFROST_LIMIT_REACHED', exitCode: 4 },
+      { code: 'ENDPOINT_LIMIT_REACHED', exitCode: 4 },
       { code: 'ENDPOINT_SHUT_DOWN', exitCode: 4 },
     ]);
     expect(tx.errorSets).toStrictEqual(['network']);

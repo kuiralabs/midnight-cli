@@ -74,6 +74,8 @@ export const ERROR_CODES = {
   BLOCKFROST_PROJECT_ID_REJECTED: 'BLOCKFROST_PROJECT_ID_REJECTED',
   /** Blockfrost is holding the project back (its plan's daily limit, or too many requests at once). Recovery: wait, or see the project's plan. */
   BLOCKFROST_LIMIT_REACHED: 'BLOCKFROST_LIMIT_REACHED',
+  /** An endpoint other than Blockfrost refused for its rate limit or plan limit (HTTP 429, or an indexer stream closed for it). Recovery: wait, raise its plan, or use another endpoint. */
+  ENDPOINT_LIMIT_REACHED: 'ENDPOINT_LIMIT_REACHED',
   /** An endpoint set by flag or config was shut down by its operator. Recovery: unset it (`mn config unset indexer-ws`). */
   ENDPOINT_SHUT_DOWN: 'ENDPOINT_SHUT_DOWN',
   /** The engine's SDK packages reach more than one copy of its ledger: mn was installed without its shrinkwrap (bun's installer). Recovery: install mn with npm. */

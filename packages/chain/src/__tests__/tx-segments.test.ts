@@ -53,7 +53,7 @@ describe('fetchPartialSuccessSegments', () => {
     try {
       const err = await fetchPartialSuccessSegments(`http://127.0.0.1:${port}/api/v4/graphql`, HASH).catch((e) => e);
       expect(err).toBeInstanceOf(SegmentResultsUnavailableError);
-      expect(err.message).toContain('HTTP 429 Too Many Requests');
+      expect(err.message).toContain('answered HTTP 429 (too many requests)');
     } finally {
       server.close();
     }

@@ -49,10 +49,12 @@ struct Args {
     initial_silence_secs: u64,
     /// The protocol version ledger 9 starts at (the CLI's fork schedule).
     ledger9_from: i64,
+    /// The Dust stream's last event id as the CLI read it before the run; None when unknown.
+    event_tip: Option<i64>,
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { indexer_ws: String::new(), out: String::new(), resume: None, timeout_secs: 600, idle_secs: 5, initial_silence_secs: 3, ledger9_from: -1 };
+    let mut a = Args { indexer_ws: String::new(), out: String::new(), resume: None, timeout_secs: 600, idle_secs: 5, initial_silence_secs: 3, ledger9_from: -1, event_tip: None };
     let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
         match flag.as_str() {
@@ -63,6 +65,7 @@ fn parse_args() -> Args {
             "--resume" => a.resume = it.next(),
             "--timeout-secs" => a.timeout_secs = it.next().and_then(|v| v.parse().ok()).unwrap_or(600),
             "--idle-secs" => a.idle_secs = it.next().and_then(|v| v.parse().ok()).unwrap_or(5),
+            "--event-tip" => a.event_tip = Some(it.next().and_then(|v| v.parse().ok()).unwrap_or_else(|| die("--event-tip needs an event id"))),
             "--initial-silence-secs" => a.initial_silence_secs = it.next().and_then(|v| v.parse().ok()).unwrap_or(3),
             other => die(&format!("unknown flag: {other}")),
         }
@@ -351,7 +354,26 @@ struct Checkpoint {
 // subscription, or mid-stream socket error. They must NOT be conflated: a failure
 // while still behind the tip has to be reported `partial` so the CLI resumes,
 // rather than caching an incomplete sync as done.
-enum WsMsg { Event { id: i64, raw: String, max_id: i64, protocol_version: Option<i64> }, Complete, Failed }
+enum WsMsg { Event { id: i64, raw: String, max_id: i64, protocol_version: Option<i64> }, Complete, Failed, Limited(String) }
+
+/// A close the server sends when it stops serving for its limits: 1008 (policy)
+/// or 1013 (try again later) with a reason naming a limit, or 4429 (an
+/// application's 429). Retrying only spends the limit again.
+fn is_limit_close(code: u16, reason: &str) -> bool {
+    let r = reason.to_ascii_lowercase();
+    let names_limit = r.contains("rate limit") || r.contains("ratelimit") || r.contains("rate-limit") || r.contains("too many") || r.contains("quota") || r.contains("limit exceeded");
+    code == 4429 || ((code == 1008 || code == 1013) && names_limit)
+}
+
+/// How long a read behind the indexer's last event waits for an event on a
+/// connection: an indexer serves its first event in seconds, so silence this
+/// long is a stream it isn't serving.
+const FIRST_EVENT_SECS: u64 = 60;
+
+/// Whether the run starts at or before the stream's last event, as the CLI read it.
+fn behind_tip(start_id: i64, event_tip: Option<i64>) -> bool {
+    event_tip.is_some_and(|tip| start_id <= tip)
+}
 
 /// A clean server `complete` only counts as done if we actually reached the tip
 /// we were told about (`max_id`). If it ended while still behind — or we never
@@ -414,6 +436,10 @@ fn spawn_reader(ws_url: String, start_id: i64) -> mpsc::Receiver<WsMsg> {
                     }
                 }
                 Ok(Message::Ping(p)) => { let _ = sock.send(Message::Pong(p)); }
+                Ok(Message::Close(Some(frame))) if is_limit_close(u16::from(frame.code), &frame.reason) => {
+                    let _ = tx.send(WsMsg::Limited(format!("WebSocket close {}, \"{}\"", u16::from(frame.code), frame.reason)));
+                    break;
+                }
                 Ok(Message::Close(_)) | Err(_) => { let _ = tx.send(WsMsg::Failed); break; }
                 _ => {}
             }
@@ -519,7 +545,11 @@ fn main() {
         };
 
     let start_id = last_id + 1;
+    let behind = behind_tip(start_id, args.event_tip);
     let mut rx = spawn_reader(args.indexer_ws.clone(), start_id);
+    // When the current connection opened, and whether it has sent an event.
+    let mut connected_at = Instant::now();
+    let mut event_on_connection = false;
     // Stream failures in a row with no event between them, and whether the
     // current connection is a reconnect still waiting for its first event.
     let mut stream_failures: u32 = 0;
@@ -545,7 +575,7 @@ fn main() {
         // shorter initial-silence window so a resume-at-tip (zero new events)
         // returns as fast as the WASM reader instead of idling for `idle_secs`.
         // Once events have arrived (or on a fresh sync) fall back to `idle_secs`.
-        let recv_secs = if caught_up_on_initial_silence(is_resume, saw_event) { args.initial_silence_secs }
+        let recv_secs = if caught_up_on_initial_silence(is_resume && !behind, saw_event) { args.initial_silence_secs }
             else if reconnected { args.idle_secs.max(RECONNECT_FIRST_EVENT_SECS) }
             else { args.idle_secs };
         // A connection that failed, or a reconnect that stayed silent while the
@@ -554,6 +584,7 @@ fn main() {
         match rx.recv_timeout(Duration::from_secs(recv_secs)) {
             Ok(WsMsg::Event { id, raw, max_id: mid, protocol_version }) => {
                 saw_event = true;
+                event_on_connection = true;
                 stream_failures = 0;
                 reconnected = false;
                 let (action, next) = next_phase(phase, protocol_version, args.ledger9_from)
@@ -596,7 +627,8 @@ fn main() {
             Err(RecvTimeoutError::Timeout) => {
                 if saw_event && reconnected { stream_failed = true; }
                 else if saw_event { partial = true; break; }
-                if caught_up_on_initial_silence(is_resume, saw_event) { partial = false; break; }
+                else if behind && !event_on_connection && connected_at.elapsed() >= Duration::from_secs(FIRST_EVENT_SECS) { stream_failed = true; }
+                if !stream_failed && caught_up_on_initial_silence(is_resume && !behind, saw_event) { partial = false; break; }
             }
             // Server ended the subscription cleanly: done only if we reached the tip.
             Ok(WsMsg::Complete) => { partial = complete_is_partial(last_id, max_id); break; }
@@ -605,6 +637,13 @@ fn main() {
             // mark partial so the CLI resumes next run rather than caching an
             // incomplete sync as complete.
             Ok(WsMsg::Failed) | Err(RecvTimeoutError::Disconnected) => { stream_failed = true; }
+            // The indexer stopped serving for its limits: stop at the last event
+            // applied (the CLI reports the limit and the next run resumes here).
+            Ok(WsMsg::Limited(why)) => {
+                eprintln!("dust-sync: rate-limited: the indexer closed the stream ({why}); stopping at event {last_id}");
+                partial = true;
+                break;
+            }
         }
         if stream_failed {
             stream_failures += 1;
@@ -618,6 +657,8 @@ fn main() {
             if !wait(pause) { partial = true; break; }
             rx = spawn_reader(args.indexer_ws.clone(), last_id + 1);
             reconnected = true;
+            connected_at = Instant::now();
+            event_on_connection = false;
         }
     }
 
@@ -835,6 +876,24 @@ mod tests {
     fn a_gateway_error_or_rate_limit_is_transient_and_other_4xx_are_not() {
         for code in [429, 500, 502, 503, 504] { assert!(is_transient_status(code), "{code}"); }
         for code in [400, 401, 403, 404, 405] { assert!(!is_transient_status(code), "{code}"); }
+    }
+
+    #[test]
+    fn a_close_for_the_servers_limit_is_told_from_any_other() {
+        assert!(is_limit_close(1008, "rate limit exceeded"));
+        assert!(is_limit_close(1013, "Too many requests"));
+        assert!(is_limit_close(4429, ""));
+        assert!(!is_limit_close(1008, "policy violation"));
+        assert!(!is_limit_close(1000, "rate limit exceeded"));
+        assert!(!is_limit_close(1011, "internal error"));
+    }
+
+    #[test]
+    fn a_run_is_behind_only_when_it_starts_at_or_before_a_known_tip() {
+        assert!(behind_tip(0, Some(10)));
+        assert!(behind_tip(10, Some(10)));
+        assert!(!behind_tip(11, Some(10)));
+        assert!(!behind_tip(0, None));
     }
 
     #[test]

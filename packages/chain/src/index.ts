@@ -9,7 +9,7 @@ export { assertChainClockCurrent, ChainClockBehindError, fetchChainTime } from '
 export { getChainGenesisHash } from './lib/chain-id.ts';
 export { assertEndpointsReachable, assertNetworkAnswers, assertNetworkReady, endpointsOf, type NeededEndpoints, REACHABILITY_TIMEOUT_MS, type ReachabilityOptions } from './lib/endpoint-check.ts';
 export { fetchEventTip, isCursorBeyondTip, isDustTimelineEmpty, isStreamEmpty, type LedgerEventStream } from './lib/event-tip.ts';
-export { subscribeGraphqlWs } from './lib/graphql-ws-subscription.ts';
+export { subscribeGraphqlWs, FIRST_EVENT_TIMEOUT_MS } from './lib/graphql-ws-subscription.ts';
 export { queryIndexer } from './lib/indexer-graphql.ts';
 export { waitForAddressFunded } from './lib/indexer-ready.ts';
 export {
