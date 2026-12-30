@@ -177,8 +177,9 @@ const SHIELDED_READ_MS = 600_000;
 /** One read of the shielded history, from the checkpoint on disk to the tip. */
 async function readFromCheckpoint(keys: ReturnType<typeof shieldedKeysFromSeed>, pubkeyHex: string, network: string, indexerWS: string, options: ShieldedCachedOptions): Promise<ShieldedBalanceResult> {
   let cached = options.forceFresh ? null : loadShieldedCache(network, pubkeyHex, options.root, options.chainId);
+  const eventTip = await fetchEventTip(indexerWS, 'zswap');
   // A cursor past the chain's latest event: the chain was reset under the cache.
-  if (cached && isCursorBeyondTip(cached.lastAppliedEventId, await fetchEventTip(indexerWS, 'zswap'))) {
+  if (cached && isCursorBeyondTip(cached.lastAppliedEventId, eventTip)) {
     clearShieldedDirectCache(network, pubkeyHex, options.root);
     cached = null;
   }
@@ -187,6 +188,7 @@ async function readFromCheckpoint(keys: ReturnType<typeof shieldedKeysFromSeed>,
   const result = await readShieldedBalanceDirect(keys, indexerWS, {
     initialState: cached?.state,
     startFromId,
+    eventTip,
     chainProtocolVersion: options.chainProtocolVersion,
     onProgress: options.onProgress,
     signal: options.signal,

@@ -12,14 +12,26 @@
 //   - the server completes the subscription          → resolve, partial=false  (a bounded query's end)
 //   - idle window elapses                            → resolve, partial=false
 //   - initial-silence elapses (resume only)          → resolve, partial=false
-//   - the stream closes with no events               → resolve, partial=false
+//   - the stream closes cleanly with no events       → resolve, partial=false
 //   - the stream closes mid-stream (events seen)     → resolve, partial=true  (resume next call)
+//   - the server closes it for its rate limit        → reject (EndpointLimitError / BlockfrostLimitError)
+//   - it closes abnormally before any event, no ack in ackTimeoutMs, or no event
+//     in firstEventTimeoutMs                         → reject (NetworkError, retried by callers)
 //   - the soft timeout ceiling elapses               → resolve, partial=true  (resume next call)
 //   - subscription/GraphQL/socket error, or abort    → reject
 // `partial=true` means "state is valid but not caught up — persist and resume".
 
 import WebSocket from 'ws';
-import { CancelledError, NetworkError, assertEndpointUsable, endpointRefusalFromWsError } from '@kuiralabs/midnight-cli-core';
+import { CancelledError, NetworkError, assertEndpointUsable, endpointRefusalFromWsClose, endpointRefusalFromWsError, redactProjectId } from '@kuiralabs/midnight-cli-core';
+
+/** How long the indexer has to acknowledge a connection: one holding back new streams past its limit accepts the socket and never acks. */
+export const ACK_TIMEOUT_MS = 15_000;
+
+/** How long a read behind the tip waits for its first event: an indexer serves its first event in seconds. */
+export const FIRST_EVENT_TIMEOUT_MS = 60_000;
+
+/** Close codes of a clean end: normal closure, and a close frame with no code. */
+const CLEAN_CLOSE_CODES: ReadonlySet<number> = new Set([1000, 1005]);
 
 /** Why the subscription settled. `timeout`/`closed-early` are the partial cases. */
 export type WsFinishReason =
@@ -66,6 +78,14 @@ export interface GraphqlWsSubscription<TResult> {
    * must keep waiting.
    */
   initialSilenceMs?: number;
+  /**
+   * When set, no event within this long of the subscription starting rejects
+   * (a NetworkError): for a read known to be behind the tip, where silence is
+   * a stream that isn't served, not one that is caught up.
+   */
+  firstEventTimeoutMs?: number;
+  /** How long the indexer has to acknowledge the connection; ACK_TIMEOUT_MS when not given. */
+  ackTimeoutMs?: number;
   /** Abort the subscription mid-flight (rejects with "Operation cancelled"). */
   signal?: AbortSignal;
 }
@@ -78,7 +98,8 @@ export function subscribeGraphqlWs<TResult>(
   wsUrl: string,
   sub: GraphqlWsSubscription<TResult>,
 ): Promise<TResult> {
-  const { query, variables, onNext, buildResult, timeoutMs, idleMs, idleBeforeFirstEvent, initialSilenceMs, signal } = sub;
+  const { query, variables, onNext, buildResult, timeoutMs, idleMs, idleBeforeFirstEvent, initialSilenceMs, firstEventTimeoutMs, ackTimeoutMs = ACK_TIMEOUT_MS, signal } = sub;
+  const host = redactProjectId(hostOf(wsUrl));
 
   return new Promise<TResult>((resolve, reject) => {
     assertEndpointUsable(wsUrl);
@@ -88,11 +109,15 @@ export function subscribeGraphqlWs<TResult>(
     let timeoutId: ReturnType<typeof setTimeout>;
     let idleTimerId: ReturnType<typeof setTimeout> | undefined;
     let initialSilenceTimerId: ReturnType<typeof setTimeout> | undefined;
+    let ackTimerId: ReturnType<typeof setTimeout> | undefined;
+    let firstEventTimerId: ReturnType<typeof setTimeout> | undefined;
 
     const cleanup = () => {
       clearTimeout(timeoutId);
       if (idleTimerId) clearTimeout(idleTimerId);
       if (initialSilenceTimerId) clearTimeout(initialSilenceTimerId);
+      if (ackTimerId) clearTimeout(ackTimerId);
+      if (firstEventTimerId) clearTimeout(firstEventTimerId);
       try { ws.close(); } catch { /* best-effort */ }
       signal?.removeEventListener('abort', onAbort);
     };
@@ -127,6 +152,9 @@ export function subscribeGraphqlWs<TResult>(
 
     ws.on('open', () => {
       ws.send(JSON.stringify({ type: 'connection_init' }));
+      ackTimerId = setTimeout(() => finishErr(new NetworkError(
+        `The indexer at ${host} took the connection but did not acknowledge it within ${secondsOf(ackTimeoutMs)} s.`,
+      )), ackTimeoutMs);
     });
 
     ws.on('message', (raw: WebSocket.Data) => {
@@ -134,6 +162,12 @@ export function subscribeGraphqlWs<TResult>(
       try { msg = JSON.parse(raw.toString()); } catch { return; }
 
       if (msg.type === 'connection_ack') {
+        clearTimeout(ackTimerId);
+        if (firstEventTimeoutMs !== undefined) {
+          firstEventTimerId = setTimeout(() => {
+            if (!sawFirstEvent) finishErr(new NetworkError(`The indexer at ${host} sent no event within ${secondsOf(firstEventTimeoutMs)} s, though the read is behind its last event.`));
+          }, firstEventTimeoutMs);
+        }
         ws.send(JSON.stringify({ id: '1', type: 'subscribe', payload: { query, variables } }));
         if (idleBeforeFirstEvent) resetIdleTimer();
         // Resume-from-cache fast path: if nothing arrives in the silence window,
@@ -165,6 +199,7 @@ export function subscribeGraphqlWs<TResult>(
       }
 
       sawFirstEvent = true;
+      if (firstEventTimerId) { clearTimeout(firstEventTimerId); firstEventTimerId = undefined; }
       if (initialSilenceTimerId) { clearTimeout(initialSilenceTimerId); initialSilenceTimerId = undefined; }
 
       let caughtUp: boolean;
@@ -181,8 +216,14 @@ export function subscribeGraphqlWs<TResult>(
 
     ws.on('error', (err: Error) => finishErr(endpointRefusalFromWsError(wsUrl, err) ?? new NetworkError(`WebSocket error: ${err.message}`, { cause: err })));
 
-    ws.on('close', () => {
+    ws.on('close', (code: number, reason: Buffer) => {
       if (settled) return;
+      const refusal = endpointRefusalFromWsClose(wsUrl, code, reason.toString());
+      if (refusal) { finishErr(refusal); return; }
+      if (!sawFirstEvent && !CLEAN_CLOSE_CODES.has(code)) {
+        finishErr(new NetworkError(`The indexer at ${host} closed the stream before sending any event (WebSocket close ${code}${reason.length > 0 ? `, "${redactProjectId(reason.toString())}"` : ''}).`));
+        return;
+      }
       // No events → empty stream, caught up. Events then a drop → mid-stream close:
       // resolve partial so the caller persists progress and resumes (never silently
       // reports an incomplete sync as complete, and never throws away the work).
@@ -191,4 +232,12 @@ export function subscribeGraphqlWs<TResult>(
 
     timeoutId = setTimeout(() => finishOk('timeout', true), timeoutMs);
   });
+}
+
+function hostOf(url: string): string {
+  try { return new URL(url).host; } catch { return url; }
+}
+
+function secondsOf(ms: number): string {
+  return String(Math.round(ms / 100) / 10);
 }

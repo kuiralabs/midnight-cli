@@ -2,6 +2,7 @@
 // packages/engine-rc/src/__tests__/shielded-direct.test.ts runs them.
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { NetworkError } from '@kuiralabs/midnight-cli-core';
 import { startFakeEventIndexer, type FakeEventIndexer } from './fake-event-indexer.ts';
 import zswapEvents from './fixtures/zswap-events-localnet.json';
 
@@ -9,7 +10,7 @@ import zswapEvents from './fixtures/zswap-events-localnet.json';
 export interface ShieldedDirectEngine<Keys, State> {
   set: 'rc';
   secretKeysFor(seedHex: string): Keys;
-  readShieldedBalanceDirect(secretKeys: Keys, indexerWS: string, options?: { idleMs?: number; initialState?: State; startFromId?: number; onProgress?: (eventsApplied: number, maxIdSeen: number, lastIdSeen: number, startFromId: number) => void }): Promise<{
+  readShieldedBalanceDirect(secretKeys: Keys, indexerWS: string, options?: { idleMs?: number; initialSilenceMs?: number; eventTip?: number | null; firstEventTimeoutMs?: number; initialState?: State; startFromId?: number; onProgress?: (eventsApplied: number, maxIdSeen: number, lastIdSeen: number, startFromId: number) => void }): Promise<{
     balance: bigint;
     availableCoins: number;
     tokens: ReadonlyMap<string, bigint>;
@@ -117,6 +118,34 @@ export function shieldedDirectSuite<Keys, State>(engine: ShieldedDirectEngine<Ke
       });
       expect(resumed.balance).toBe(NIGHT_150M);
       expect(resumed.availableCoins).toBe(3);
+    });
+
+    it('a resume at the indexer\'s last event that hears nothing is caught up, at once', async () => {
+      const keys = secretKeysFor(GENESIS_SEED);
+      const full = await readShieldedBalanceDirect(keys, indexer.url, { idleMs: 200 });
+      const lastId = (zswapEvents as any[]).at(-1).id;
+      const started = Date.now();
+      const resumed = await readShieldedBalanceDirect(keys, indexer.url, {
+        idleMs: 60_000, initialSilenceMs: 100, initialState: full.state, startFromId: lastId + 1, eventTip: lastId,
+      });
+      expect(resumed.partial).toBe(false);
+      expect(resumed.balance).toBe(NIGHT_150M);
+      expect(Date.now() - started).toBeLessThan(5_000);
+    });
+
+    it('a resume behind the indexer\'s last event that hears nothing fails, never taken for caught up', async () => {
+      const keys = secretKeysFor(GENESIS_SEED);
+      const midId = zswapEvents[Math.floor(zswapEvents.length / 2)].id;
+      const firstHalf = (zswapEvents as any[]).filter((e) => e.id <= midId).map((e) => ({ ...e, maxId: midId }));
+      const partialIndexer = await startFakeIndexer(firstHalf);
+      const first = await readShieldedBalanceDirect(keys, partialIndexer.url, { idleMs: 200 });
+      // The same indexer has nothing after midId, while the tip read before says there is more: a stream not being served.
+      const read = readShieldedBalanceDirect(keys, partialIndexer.url, {
+        idleMs: 60_000, initialSilenceMs: 100, firstEventTimeoutMs: 300,
+        initialState: first.state, startFromId: midId + 1, eventTip: (zswapEvents as any[]).at(-1).id,
+      });
+      await expect(read).rejects.toBeInstanceOf(NetworkError);
+      await partialIndexer.close();
     });
   });
 }

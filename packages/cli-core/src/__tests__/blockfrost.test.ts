@@ -4,8 +4,9 @@
 // and how the project id is kept out of anything printed.
 
 import { describe, expect, it } from 'vitest';
-import { BlockfrostLimitError, BlockfrostProjectIdRejectedError, BlockfrostProjectIdRequiredError, EndpointShutDownError, ProjectIdNetworkMismatchError, assertEndpointUsable, blockfrostEndpoints, checkProjectId, endpointRefusal, endpointRefusalFromWsError, isBlockfrostUrl, maskProjectId, mayHoldProjectId, networkOfProjectId, redactProjectId, usesBlockfrost } from '../lib/blockfrost.ts';
+import { BlockfrostLimitError, BlockfrostProjectIdRejectedError, BlockfrostProjectIdRequiredError, EndpointLimitError, EndpointShutDownError, endpointRefusalFromWsClose, ProjectIdNetworkMismatchError, assertEndpointUsable, blockfrostEndpoints, checkProjectId, endpointRefusal, endpointRefusalFromWsError, isBlockfrostUrl, maskProjectId, mayHoldProjectId, networkOfProjectId, redactProjectId, usesBlockfrost } from '../lib/blockfrost.ts';
 import { UsageError } from '../lib/errors.ts';
+import { isTransientNetworkFailure } from '../lib/transport-failure.ts';
 import { ERROR_CODES, EXIT_NETWORK_ERROR, classifyError } from '../lib/exit-codes.ts';
 import { CORE_CODES } from '../../../../test-support/core-codes.ts';
 
@@ -219,3 +220,54 @@ describe('mayHoldProjectId', () => {
     expect(mayHoldProjectId('Balance: 5 NIGHT')).toBe(false);
   });
 });
+
+// Demeter (TxPipe) carries the user's key as the hostname's first label.
+const DEMETER_KEY = 'midnightgraphql1abcdefghij0123456789';
+const DEMETER_WS = `wss://${DEMETER_KEY}.midnight-preprod.midnight-graphql-m1.dmtr.host/api/v4/graphql/ws`;
+
+describe('a Demeter key in an endpoint hostname', () => {
+  it('is hidden wherever the URL is printed, leaving the rest of the host', () => {
+    expect(redactProjectId(`indexer-ws = ${DEMETER_WS}`)).toBe('indexer-ws = wss://***.midnight-preprod.midnight-graphql-m1.dmtr.host/api/v4/graphql/ws');
+    expect(redactProjectId('wss://midnightrpc1xyz987.midnight-preprod.midnight-rpc-m1.dmtr.host/')).toBe('wss://***.midnight-preprod.midnight-rpc-m1.dmtr.host/');
+  });
+
+  it('marks the text as holding a secret, so output and mn serve treat it as one', () => {
+    expect(mayHoldProjectId(DEMETER_WS)).toBe(true);
+    expect(mayHoldProjectId('wss://indexer.preview.midnight.network/api/v4/graphql/ws')).toBe(false);
+  });
+});
+
+describe('an endpoint other than Blockfrost at its limit', () => {
+  it('an HTTP 429 is the endpoint limit error, naming the host without its key', () => {
+    const refusal = endpointRefusal(DEMETER_WS, 429);
+    expect(refusal).toBeInstanceOf(EndpointLimitError);
+    expect(refusal?.message).toMatch(/^\*\*\*\.midnight-preprod\.midnight-graphql-m1\.dmtr\.host answered HTTP 429 \(too many requests\): its rate limit or plan limit is spent\./);
+    expect(refusal?.message).not.toContain(DEMETER_KEY);
+  });
+
+  it('another status is no refusal of its own', () => {
+    expect(endpointRefusal(DEMETER_WS, 403)).toBeUndefined();
+    expect(endpointRefusal(DEMETER_WS, 500)).toBeUndefined();
+  });
+
+  it('a WebSocket close for its limit is the limit error; Blockfrost\'s is Blockfrost\'s', () => {
+    expect(endpointRefusalFromWsClose(DEMETER_WS, 1008, 'rate limit exceeded')).toBeInstanceOf(EndpointLimitError);
+    expect(endpointRefusalFromWsClose(DEMETER_WS, 1013, 'Too Many Requests')).toBeInstanceOf(EndpointLimitError);
+    expect(endpointRefusalFromWsClose(DEMETER_WS, 4429, '')).toBeInstanceOf(EndpointLimitError);
+    expect(endpointRefusalFromWsClose(WITH_ID.indexerWS, 1008, 'rate limit exceeded')).toBeInstanceOf(BlockfrostLimitError);
+  });
+
+  it('any other close is not a limit', () => {
+    expect(endpointRefusalFromWsClose(DEMETER_WS, 1008, 'policy violation')).toBeUndefined();
+    expect(endpointRefusalFromWsClose(DEMETER_WS, 1000, 'rate limit exceeded')).toBeUndefined();
+    expect(endpointRefusalFromWsClose(DEMETER_WS, 1011, '')).toBeUndefined();
+  });
+
+  it('is a network error with a code of its own, never retried as a dropped connection', () => {
+    const err = new EndpointLimitError(DEMETER_WS, 'answered HTTP 429 (too many requests)');
+    expect(err.code).toBe(ERROR_CODES.ENDPOINT_LIMIT_REACHED);
+    expect(classifyError(err, CORE_CODES).exitCode).toBe(EXIT_NETWORK_ERROR);
+    expect(isTransientNetworkFailure(err)).toBe(false);
+  });
+});
+

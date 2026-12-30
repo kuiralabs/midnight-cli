@@ -188,6 +188,7 @@ Every MCP tool error returns `{ error: true, code: <ERROR_CODE>, message: <human
 | `BLOCKFROST_PROJECT_ID_REQUIRED` | The network (preprod or mainnet) is served by Blockfrost and no project id is set for it. | Ask the user to create a Blockfrost project for that Midnight network at https://blockfrost.io (a preprod id starts with `nightpreprod`, a mainnet id with `nightmainnet`) and run `midnight config set blockfrost-project-id <project id>` themselves. Never ask them to paste the id into the chat. Don't retry until they have. |
 | `BLOCKFROST_PROJECT_ID_REJECTED` | Blockfrost refused the project id (HTTP 403): mistyped, revoked, or for another network. | Ask the user to check it at blockfrost.io and set it again. Don't retry blindly. |
 | `BLOCKFROST_LIMIT_REACHED` | Blockfrost's plan limit or rate limit. | Wait and retry once; if it persists, tell the user it is their Blockfrost plan. |
+| `ENDPOINT_LIMIT_REACHED` | An endpoint other than Blockfrost (Demeter's, or one the user set) refused for its rate limit or plan limit: HTTP 429, or an indexer stream closed for its limit. | Wait and retry once; if it persists, tell the user it is their endpoint's plan, or that they can set another endpoint. Don't retry in a loop. |
 | `ENDPOINT_SHUT_DOWN` | An endpoint set by flag or config was shut down by its operator (the old preprod indexer, mainnet's old Midnight-hosted indexer and node). | `midnight_config_unset({ key: "indexer-ws" })` (and `node` if set), then retry. |
 | `MAINNET_REFUSED` | The command is refused on mainnet before anything runs: an airdrop (mainnet has no faucet), a test suite (it deploys throwaway contracts), or mn grant (its account build has been tested on a local network only). | Tell the user why (the message says) and don't retry on mainnet; offer undeployed instead (for mn grant, the only network it runs on), or a test network for the others. |
 | `MIXED_SDK_LAYOUT` | mn's packages were installed without the engine's shrinkwrap (bun's installer): the engine's SDK tree isn't the one it was tested with. | Ask the user to install mn with npm. |
@@ -212,7 +213,7 @@ A tool's description ends with the codes it can fail with: its own, and sets of 
 
 | Set | Codes |
 |---|---|
-| network | `AMBIGUOUS_LOCAL_STACKS`, `BLOCKFROST_PROJECT_ID_REQUIRED`, `BLOCKFROST_PROJECT_ID_REJECTED`, `BLOCKFROST_LIMIT_REACHED`, `ENDPOINT_SHUT_DOWN` |
+| network | `AMBIGUOUS_LOCAL_STACKS`, `BLOCKFROST_PROJECT_ID_REQUIRED`, `BLOCKFROST_PROJECT_ID_REJECTED`, `BLOCKFROST_LIMIT_REACHED`, `ENDPOINT_LIMIT_REACHED`, `ENDPOINT_SHUT_DOWN` |
 | wallet | `WALLET_NOT_FOUND`, `WALLET_ADDRESS_MISMATCH`, `WRONG_PASSPHRASE`, `PASSPHRASE_REQUIRED` |
 | engine | `MIXED_SDK_LAYOUT` |
 | sync | `NETWORK_ERROR`, `SYNC_TIMEOUT`, `STALE_CACHE`, `WALLET_BEHIND_FORK` |

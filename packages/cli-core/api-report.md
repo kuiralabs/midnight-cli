@@ -85,7 +85,12 @@ export declare class BlockfrostProjectIdRequiredError extends Error {
     constructor(network: string);
 }
 export declare function endpointRefusal(url: string, status: number): Error | undefined;
+export declare function endpointRefusalFromWsClose(url: string, code: number, reason: string): Error | undefined;
 export declare function endpointRefusalFromWsError(url: string, error: unknown): Error | undefined;
+export declare class EndpointLimitError extends Error {
+    readonly code = "ENDPOINT_LIMIT_REACHED";
+    constructor(url: string, refusal: string);
+}
 export declare class EndpointShutDownError extends Error {
     readonly code = "ENDPOINT_SHUT_DOWN";
     constructor(url: string);
@@ -747,6 +752,7 @@ export declare const ERROR_CODES: {
     readonly BLOCKFROST_PROJECT_ID_REQUIRED: "BLOCKFROST_PROJECT_ID_REQUIRED";
     readonly BLOCKFROST_PROJECT_ID_REJECTED: "BLOCKFROST_PROJECT_ID_REJECTED";
     readonly BLOCKFROST_LIMIT_REACHED: "BLOCKFROST_LIMIT_REACHED";
+    readonly ENDPOINT_LIMIT_REACHED: "ENDPOINT_LIMIT_REACHED";
     readonly ENDPOINT_SHUT_DOWN: "ENDPOINT_SHUT_DOWN";
     readonly MIXED_SDK_LAYOUT: "MIXED_SDK_LAYOUT";
     readonly NOT_AN_OFFER: "NOT_AN_OFFER";
@@ -1308,6 +1314,13 @@ export declare const coreCodes: readonly [
         readonly order: 260;
         readonly summary: "Blockfrost's plan limit or rate limit.";
         readonly recovery: "Wait and retry once; if it persists, tell the user it is their Blockfrost plan.";
+    },
+    {
+        readonly code: "ENDPOINT_LIMIT_REACHED";
+        readonly exitCode: 4;
+        readonly order: 265;
+        readonly summary: "An endpoint other than Blockfrost (Demeter's, or one the user set) refused for its rate limit or plan limit: HTTP 429, or an indexer stream closed for its limit.";
+        readonly recovery: "Wait and retry once; if it persists, tell the user it is their endpoint's plan, or that they can set another endpoint. Don't retry in a loop.";
     },
     {
         readonly code: "ENDPOINT_SHUT_DOWN";

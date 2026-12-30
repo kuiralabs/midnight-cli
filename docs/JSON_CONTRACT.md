@@ -138,6 +138,7 @@ Stable identifiers used in error messages and structured error objects, with the
 | `BLOCKFROST_PROJECT_ID_REQUIRED` | 4 | The network (preprod or mainnet) is served by Blockfrost and no project id is set for it. |
 | `BLOCKFROST_PROJECT_ID_REJECTED` | 4 | Blockfrost refused the project id (HTTP 403): mistyped, revoked, or for another network. |
 | `BLOCKFROST_LIMIT_REACHED` | 4 | Blockfrost's plan limit or rate limit. |
+| `ENDPOINT_LIMIT_REACHED` | 4 | An endpoint other than Blockfrost (Demeter's, or one the user set) refused for its rate limit or plan limit: HTTP 429, or an indexer stream closed for its limit. |
 | `ENDPOINT_SHUT_DOWN` | 4 | An endpoint set by flag or config was shut down by its operator (the old preprod indexer, mainnet's old Midnight-hosted indexer and node). |
 | `MAINNET_REFUSED` | 2 | The command is refused on mainnet before anything runs: an airdrop (mainnet has no faucet), a test suite (it deploys throwaway contracts), or mn grant (its account build has been tested on a local network only). |
 | `MIXED_SDK_LAYOUT` | 1 | mn's packages were installed without the engine's shrinkwrap (bun's installer): the engine's SDK tree isn't the one it was tested with. |

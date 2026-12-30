@@ -5,7 +5,7 @@
 // accelerator, never a hard dependency.
 
 import { cacheRootDir, networkCacheFolder, nativeCheckpointName } from '@kuiralabs/midnight-cli-core/engine';
-import { assertEndpointUsable, DIR_MODE, DISABLE_NATIVE_DUST_ENV, DUST_SYNC_BIN_ENV, FILE_MODE, type NetworkConfig, type Settings } from '@kuiralabs/midnight-cli-core';
+import { assertEndpointUsable, DIR_MODE, EndpointLimitError, DISABLE_NATIVE_DUST_ENV, DUST_SYNC_BIN_ENV, FILE_MODE, type NetworkConfig, type Settings } from '@kuiralabs/midnight-cli-core';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -62,6 +62,8 @@ interface NativeFetchOptions {
   startFromId: number;
   initialState?: DustLedgerState;
   initialRetention?: DustRetention;
+  /** The Dust stream's last event id, read before the run; null or absent when unknown. */
+  eventTip?: number | null;
   signal?: AbortSignal;
   onProgress?: (applied: number, max: number) => void;
   /** The state root: the checkpoint lives beside the other Dust caches under it. */
@@ -260,6 +262,7 @@ export function runDustSyncNative(
       writeFileSync(out, JSON.stringify(seedCp), { mode: FILE_MODE });
     }
     if (decision !== 'fresh') args.push('--resume', out);
+    if (opts.eventTip !== undefined && opts.eventTip !== null) args.push('--event-tip', String(opts.eventTip));
 
     const child = spawn(bin, args, { stdio: ['pipe', 'pipe', 'pipe'] });
 
@@ -277,6 +280,8 @@ export function runDustSyncNative(
 
     let stdout = '';
     let stderrTail = '';
+    // The sidecar's reason when the indexer stopped serving for its limits.
+    let limited: string | undefined;
     child.stdout.on('data', (d) => { stdout += d.toString(); });
     child.stderr.on('data', (d) => {
       const s = d.toString();
@@ -285,6 +290,7 @@ export function runDustSyncNative(
       for (const m of s.matchAll(/applied (\d+) \/ (\d+)/g)) {
         opts.onProgress?.(Number(m[1]), Number(m[2]));
       }
+      limited = /dust-sync: rate-limited: the indexer closed the stream \(([^\n]*)\);/.exec(s)?.[1] ?? limited;
     });
 
     child.on('error', (err) => { opts.signal?.removeEventListener('abort', onAbort); reject(err); });
@@ -295,6 +301,11 @@ export function runDustSyncNative(
       // own seed checkpoint or one the dead run never finished.
       if (code !== 0) {
         reject(new Error(`dust-sync exited ${code}: ${stderrTail.trim().slice(-300)}`));
+        return;
+      }
+      // Its checkpoint is on disk at the last event applied: the next run resumes there.
+      if (limited !== undefined) {
+        reject(new EndpointLimitError(network.indexerWS, `closed the indexer stream (${limited})`));
         return;
       }
       try {

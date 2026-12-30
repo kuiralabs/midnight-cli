@@ -4,7 +4,7 @@
 // closed-early / initial-silence / error / abort) is exercised end-to-end.
 
 import { describe, it, expect, afterEach } from 'vitest';
-import { CancelledError } from '@kuiralabs/midnight-cli-core';
+import { CancelledError, EndpointLimitError, NetworkError } from '@kuiralabs/midnight-cli-core';
 import { WebSocketServer, type WebSocket as WsSocket } from 'ws';
 
 import { subscribeGraphqlWs } from '../lib/graphql-ws-subscription.ts';
@@ -36,6 +36,8 @@ const next = (data: unknown) => JSON.stringify({ id: '1', type: 'next', payload:
 // A subscription that finishes as soon as onNext sees `{ done: true }`.
 interface SubOverrides {
   idleMs?: number;
+  ackTimeoutMs?: number;
+  firstEventTimeoutMs?: number;
   timeoutMs?: number;
   initialSilenceMs?: number;
   idleBeforeFirstEvent?: boolean;
@@ -135,5 +137,51 @@ describe('subscribeGraphqlWs — settle semantics', () => {
       buildResult: (partial) => ({ partial }),
     });
     await expect(p).rejects.toThrow(/parse failed/);
+  });
+});
+
+describe('subscribeGraphqlWs — a server that stops serving', () => {
+  it('a close for its rate limit rejects with the endpoint limit error, events or not', async () => {
+    const url = await startServer((ws) => { ws.send(next({ done: false })); ws.close(1008, 'rate limit exceeded'); });
+    const p = sub(url, { idleMs: 5_000 }).run;
+    await expect(p).rejects.toBeInstanceOf(EndpointLimitError);
+    await expect(p).rejects.toThrow(/^127\.0\.0\.1 closed the indexer stream \(WebSocket close 1008, "rate limit exceeded"\): its rate limit or plan limit is spent/);
+  });
+
+  it('a rate-limit close before any event is never taken for a caught-up stream', async () => {
+    const url = await startServer((ws) => ws.close(1008, 'rate limit exceeded'));
+    await expect(sub(url, { initialSilenceMs: 5_000 }).run).rejects.toMatchObject({ code: 'ENDPOINT_LIMIT_REACHED' });
+  });
+
+  it('an abnormal close before any event rejects as a network failure, not caught up', async () => {
+    const url = await startServer((ws) => ws.close(1011, 'internal error'));
+    const p = sub(url).run;
+    await expect(p).rejects.toBeInstanceOf(NetworkError);
+    await expect(p).rejects.toThrow(/closed the stream before sending any event \(WebSocket close 1011, "internal error"\)/);
+  });
+
+  it('a connection never acknowledged rejects after the ack timeout', async () => {
+    const wss = new WebSocketServer({ host: '127.0.0.1', port: 0 });
+    servers.push(wss);
+    await new Promise<void>((resolve) => wss.on('listening', () => resolve()));
+    const addr = wss.address();
+    const url = `ws://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
+    const p = sub(url, { ackTimeoutMs: 100, timeoutMs: 5_000 }).run;
+    await expect(p).rejects.toBeInstanceOf(NetworkError);
+    await expect(p).rejects.toThrow(/took the connection but did not acknowledge it within 0\.1 s/);
+  });
+
+  it('with a first-event timeout, a silent stream rejects instead of waiting out its ceiling', async () => {
+    const url = await startServer(() => { /* ack+subscribe, then send nothing */ });
+    const p = sub(url, { firstEventTimeoutMs: 100, timeoutMs: 5_000 }).run;
+    await expect(p).rejects.toBeInstanceOf(NetworkError);
+    await expect(p).rejects.toThrow(/sent no event within 0\.1 s, though the read is behind its last event/);
+  });
+
+  it('the first-event timeout ends once an event arrives', async () => {
+    const url = await startServer((ws) => { ws.send(next({ done: false })); setTimeout(() => ws.send(next({ done: true })), 200); });
+    const r = await sub(url, { firstEventTimeoutMs: 100, idleMs: 5_000 }).run;
+    expect(r.partial).toBe(false);
+    expect(r.seen.length).toBe(2);
   });
 });

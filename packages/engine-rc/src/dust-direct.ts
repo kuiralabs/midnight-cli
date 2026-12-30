@@ -10,7 +10,7 @@
 // The SDK's dust wallet does the same thing internally — we just don't wait on
 // the cosmetic `isConnected` flag.
 
-import { subscribeGraphqlWs } from '@kuiralabs/midnight-chain';
+import { subscribeGraphqlWs, FIRST_EVENT_TIMEOUT_MS } from '@kuiralabs/midnight-chain';
 import { DustEventFold, type DustFoldResult, type DustRetention, type RawDustEvent } from './dust-event-fold.ts';
 import { type DustKeys, type DustLedgerState } from './dust-ledger-state.ts';
 
@@ -67,6 +67,15 @@ export interface DustDirectOptions {
    * `timeoutMs`. Default: 3s.
    */
   initialSilenceMs?: number;
+  /**
+   * The stream's last event id, read before the subscription opens; null or
+   * absent when unknown. A read that starts at or before it is behind, so no
+   * event within FIRST_EVENT_TIMEOUT_MS is a stream not being served (an
+   * error), never a caught-up one.
+   */
+  eventTip?: number | null;
+  /** How long a read behind the tip waits for its first event. Default: FIRST_EVENT_TIMEOUT_MS. */
+  firstEventTimeoutMs?: number;
   /** Abort the subscription mid-flight. */
   signal?: AbortSignal;
   /** Resume from this cached state instead of building fresh. */
@@ -105,6 +114,8 @@ export function readDustBalanceDirect(
     timeoutMs = 600_000,
     idleMs = 5_000,
     initialSilenceMs = 3_000,
+    eventTip,
+    firstEventTimeoutMs = FIRST_EVENT_TIMEOUT_MS,
     signal,
     initialState,
     startFromId = 0,
@@ -128,14 +139,17 @@ export function readDustBalanceDirect(
     onCheckpoint,
   });
 
+  const behindTip = eventTip !== undefined && eventTip !== null && startFromId <= eventTip;
+
   return subscribeGraphqlWs<DustDirectResult>(indexerWS, {
     query: SUBSCRIPTION_QUERY,
     variables: { id: startFromId },
     idleMs,
     timeoutMs,
-    // Fast-return only when resuming from cached state; a fresh cold sync must
-    // wait for its (possibly slow) first event.
-    initialSilenceMs: initialState ? initialSilenceMs : 0,
+    // Fast-return only when resuming from cached state at the tip; a read
+    // behind the tip must get its first event in time or fail.
+    initialSilenceMs: initialState && !behindTip ? initialSilenceMs : 0,
+    ...(behindTip ? { firstEventTimeoutMs } : {}),
     signal,
     onNext: (data) => {
       const evt = (data as { dustLedgerEvents?: RawDustEvent } | undefined)?.dustLedgerEvents;

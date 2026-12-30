@@ -19,7 +19,7 @@ export {
 } from './lib/argv.ts';
 export {
   assertEndpointUsable, blockfrostEndpoints, BlockfrostLimitError, BlockfrostProjectIdRejectedError,
-  BlockfrostProjectIdRequiredError, endpointRefusal, endpointRefusalFromWsError, EndpointShutDownError,
+  BlockfrostProjectIdRequiredError, endpointRefusal, endpointRefusalFromWsClose, endpointRefusalFromWsError, EndpointLimitError, EndpointShutDownError,
   isBlockfrostUrl, isEndpointError, mayHoldProjectId, redactProjectId
 } from './lib/blockfrost.ts';
 export {
