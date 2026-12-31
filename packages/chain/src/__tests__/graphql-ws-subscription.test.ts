@@ -8,6 +8,7 @@ import { CancelledError, EndpointLimitError, NetworkError } from '@kuiralabs/mid
 import { WebSocketServer, type WebSocket as WsSocket } from 'ws';
 
 import { subscribeGraphqlWs } from '../lib/graphql-ws-subscription.ts';
+import { IndexerQueryError } from '../lib/indexer-graphql.ts';
 
 type ServerScript = (ws: WsSocket) => void;
 
@@ -111,14 +112,18 @@ describe('subscribeGraphqlWs — settle semantics', () => {
     expect(r.partial).toBe(true); // timed out, never idle-finished on an empty stream
   });
 
-  it('subscription error rejects', async () => {
+  it('subscription error rejects as an IndexerQueryError', async () => {
     const url = await startServer((ws) => ws.send(JSON.stringify({ type: 'error', payload: { m: 'boom' } })));
-    await expect(sub(url).run).rejects.toThrow(/GraphQL subscription error/);
+    const run = sub(url).run;
+    await expect(run).rejects.toThrow(/GraphQL subscription error/);
+    await expect(run).rejects.toBeInstanceOf(IndexerQueryError);
   });
 
-  it('GraphQL errors in a next payload reject', async () => {
+  it('GraphQL errors in a next payload reject as an IndexerQueryError', async () => {
     const url = await startServer((ws) => ws.send(JSON.stringify({ id: '1', type: 'next', payload: { errors: [{ message: 'bad' }] } })));
-    await expect(sub(url).run).rejects.toThrow(/GraphQL error: bad/);
+    const run = sub(url).run;
+    await expect(run).rejects.toThrow(/GraphQL error: bad/);
+    await expect(run).rejects.toBeInstanceOf(IndexerQueryError);
   });
 
   it('abort rejects with CancelledError', async () => {

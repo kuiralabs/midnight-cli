@@ -18,10 +18,12 @@
 //   - it closes abnormally before any event, no ack in ackTimeoutMs, or no event
 //     in firstEventTimeoutMs                         → reject (NetworkError, retried by callers)
 //   - the soft timeout ceiling elapses               → resolve, partial=true  (resume next call)
-//   - subscription/GraphQL/socket error, or abort    → reject
+//   - subscription/GraphQL error                     → reject (IndexerQueryError)
+//   - socket error, or abort                         → reject
 // `partial=true` means "state is valid but not caught up — persist and resume".
 
 import WebSocket from 'ws';
+import { IndexerQueryError } from './indexer-graphql.ts';
 import { CancelledError, NetworkError, assertEndpointUsable, endpointRefusalFromWsClose, endpointRefusalFromWsError, redactProjectId } from '@kuiralabs/midnight-cli-core';
 
 /** How long the indexer has to acknowledge a connection: one holding back new streams past its limit accepts the socket and never acks. */
@@ -181,7 +183,7 @@ export function subscribeGraphqlWs<TResult>(
       }
 
       if (msg.type === 'error') {
-        finishErr(new Error(`GraphQL subscription error: ${JSON.stringify(msg.payload)?.slice(0, 300)}`));
+        finishErr(new IndexerQueryError(`GraphQL subscription error: ${JSON.stringify(msg.payload)?.slice(0, 300)}`));
         return;
       }
 
@@ -194,7 +196,7 @@ export function subscribeGraphqlWs<TResult>(
       if (msg.type !== 'next') return;
 
       if (msg.payload?.errors) {
-        finishErr(new Error(`GraphQL error: ${msg.payload.errors[0]?.message || 'unknown'}`));
+        finishErr(new IndexerQueryError(`GraphQL error: ${msg.payload.errors[0]?.message || 'unknown'}`));
         return;
       }
 

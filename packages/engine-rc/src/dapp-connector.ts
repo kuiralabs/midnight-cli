@@ -1214,10 +1214,12 @@ export function createDAppConnector(options: DAppConnectorOptions): DAppConnecto
       tracker.start('building');
 
       const hex = await building(async () => {
-        const recipe = await withDustRetry(() => facade.initSwap(swapInputs, combinedOutputs, {
+        // The SDK's balancer hands the picker only the imbalance so far: the amounts given tell it what each still needs.
+        const gives = new Map(Object.entries(swapInputs.shielded ?? {}));
+        const recipe = await bundle.coinPicking.offering(gives, () => withDustRetry(() => facade.initSwap(swapInputs, combinedOutputs, {
           ttl: createTtl(),
           payFees: intentOptions.payFees ?? true,
-        }));
+        })));
         const { hex, finalized } = await processRecipe(recipe, tracker);
         trackPendingTx(context.connectionId, hex, finalized);
         return hex;

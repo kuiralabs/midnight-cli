@@ -1,5 +1,6 @@
 // mn's coin picker: which shielded coin a spend takes next, skipping open
-// offers' coins outside their cancel and preferring a coin of the exact amount.
+// offers' coins outside their cancel, and taking the fewest coins that cover
+// what is needed (a coin of the exact amount first).
 
 import { describe, expect, it } from 'vitest';
 import { createCoinPicking, pickCoin, type CoinRule } from '../lib/coin-picker.ts';
@@ -23,9 +24,19 @@ describe('pickCoin', () => {
     expect(pickCoin(coins, T, 5n, nullifierOf, avoid())?.nonce).toBe('b');
   });
 
-  it('takes the smallest coin of the token when none is exact, as the SDK does', () => {
-    const coins = [coin('a', 7n), coin('b', 3n, U), coin('c', 4n)];
-    expect(pickCoin(coins, T, 10n, nullifierOf, avoid())?.nonce).toBe('c');
+  it('takes the one coin worth exactly the amount among many small ones', () => {
+    const coins = [...Array.from({ length: 23 }, (_, i) => coin(`s${i}`, 1n)), coin('big', 51n), coin('bigger', 90n)];
+    expect(pickCoin(coins, T, 51n, nullifierOf, avoid())?.nonce).toBe('big');
+  });
+
+  it('takes the smallest coin that covers the amount when none is exact', () => {
+    const coins = [coin('a', 1n), coin('b', 90n), coin('c', 60n), coin('d', 50n)];
+    expect(pickCoin(coins, T, 51n, nullifierOf, avoid())?.nonce).toBe('c');
+  });
+
+  it('takes the largest coin of the token when none covers the amount', () => {
+    const coins = [coin('a', 7n), coin('b', 30n, U), coin('c', 4n)];
+    expect(pickCoin(coins, T, 10n, nullifierOf, avoid())?.nonce).toBe('a');
   });
 
   it("skips an open offer's coin even when it is the smallest or the exact one", () => {
@@ -54,29 +65,57 @@ describe('pickCoin', () => {
 });
 
 describe('createCoinPicking', () => {
+  it('picks for a transfer by what it is short (a negative imbalance)', () => {
+    const picking = createCoinPicking(() => [], nullifierOf);
+    const coins = [coin('a', 1n), coin('b', 51n), coin('c', 2n)];
+    expect(picking.pick(coins, T, -51n)?.nonce).toBe('b');
+  });
+
+  it('in an offer, picks by what is still short of what it gives (the imbalance so far, from 0)', async () => {
+    const picking = createCoinPicking(() => [], nullifierOf);
+    const coins = [coin('a', 1n), coin('b', 51n), coin('c', 2n), coin('d', 40n)];
+    const picks = await picking.offering(new Map([[T, 51n]]), async () => [picking.pick(coins, T, 0n)?.nonce, picking.pick(coins, T, 40n)?.nonce]);
+    expect(picks).toEqual(['b', 'd']);
+  });
+
+  it('builds one offer at a time: the next waits until the first is built, even when it failed', async () => {
+    const picking = createCoinPicking(() => [], nullifierOf);
+    const order: string[] = [];
+    let finishFirst!: () => void;
+    let firstStarted!: () => void;
+    const started = new Promise<void>((resolve) => { firstStarted = resolve; });
+    const first = picking.offering(new Map([[T, 1n]]), () => new Promise<void>((_, reject) => { finishFirst = () => { order.push('first'); reject(new Error('proof failed')); }; firstStarted(); }));
+    const second = picking.offering(new Map([[T, 2n]]), async () => { order.push('second'); });
+    await started;
+    finishFirst();
+    await expect(first).rejects.toThrow('proof failed');
+    await second;
+    expect(order).toEqual(['first', 'second']);
+  });
+
   it('reads the open offers at each pick, so an offer made since is skipped', () => {
     let open: OpenOffer[] = [];
     const picking = createCoinPicking(() => open, nullifierOf);
     const coins = [coin('a', 1n), coin('b', 998n)];
-    expect(picking.pick(coins, T, 1n)?.nonce).toBe('a');
+    expect(picking.pick(coins, T, -1n)?.nonce).toBe('a');
     open = [offer('offer-1', ['NA'])];
-    expect(picking.pick(coins, T, 1n)?.nonce).toBe('b');
+    expect(picking.pick(coins, T, -1n)?.nonce).toBe('b');
   });
 
   it("lets a cancel spend only its offers' coins, and goes back to skipping them after", async () => {
     const open = [offer('offer-1', ['NA']), offer('offer-2', ['NB'])];
     const picking = createCoinPicking(() => open, nullifierOf);
     const coins = [coin('a', 1n), coin('b', 1n), coin('c', 5n)];
-    const inCancel = await picking.cancelling([open[0]!], async () => picking.pick(coins, T, 1n)?.nonce);
+    const inCancel = await picking.cancelling([open[0]!], async () => picking.pick(coins, T, -1n)?.nonce);
     expect(inCancel).toBe('a');
-    expect(picking.pick(coins, T, 1n)?.nonce).toBe('c');
+    expect(picking.pick(coins, T, -1n)?.nonce).toBe('c');
   });
 
   it('goes back to skipping after a cancel that fails', async () => {
     const open = [offer('offer-1', ['NA'])];
     const picking = createCoinPicking(() => open, nullifierOf);
     await expect(picking.cancelling(open, async () => { throw new Error('proof failed'); })).rejects.toThrow('proof failed');
-    expect(picking.pick([coin('a', 1n), coin('c', 5n)], T, 1n)?.nonce).toBe('c');
+    expect(picking.pick([coin('a', 1n), coin('c', 5n)], T, -1n)?.nonce).toBe('c');
   });
 });
 

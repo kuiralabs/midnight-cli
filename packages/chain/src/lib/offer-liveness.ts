@@ -20,6 +20,14 @@ const ANSWER_TIMEOUT_MS = 60_000;
 /** Silence between two spends after which the check counts as finished. */
 const SPEND_IDLE_MS = 15_000;
 
+/**
+ * The most nullifier prefixes one shieldedNullifierTransactions subscription
+ * may ask about: the indexer refuses more with "maximum of ten nullifier
+ * prefixes allowed". An offer may spend more coins than that, so its
+ * nullifiers are asked about in batches of this many.
+ */
+export const MAX_NULLIFIER_PREFIXES_PER_QUERY = 10;
+
 /** One of an offer's coins, spent on chain. */
 export interface CoinSpend {
   nullifier: string;
@@ -37,7 +45,8 @@ export class LivenessUnknownError extends Error {
 
 /**
  * The spends of the coins with these nullifiers (hex), from `fromBlock` to the
- * chain's current tip; empty while none is spent.
+ * chain's current tip; empty while none is spent. Asked in batches of
+ * MAX_NULLIFIER_PREFIXES_PER_QUERY, one after another, each up to the same tip.
  */
 export async function spendsOf(
   indexer: { indexer: string; indexerWS: string },
@@ -49,21 +58,23 @@ export async function spendsOf(
   if (block === null) throw new LivenessUnknownError('the indexer has no blocks yet');
   const wanted = new Set(nullifiers.map((n) => n.toLowerCase()));
   const spends: CoinSpend[] = [];
-  const finished = await subscribeGraphqlWs<boolean>(indexer.indexerWS, {
-    query: SPENT_NULLIFIERS,
-    variables: { prefixes: nullifiers, fromBlock: options.fromBlock ?? 0, toBlock: block.height },
-    onNext: (data) => {
-      const spend = (data as { shieldedNullifierTransactions?: CoinSpend }).shieldedNullifierTransactions;
-      // Prefixes match more than the exact nullifier; only an exact one is a spend of the offer's coin.
-      if (spend !== undefined && wanted.has(spend.nullifier.toLowerCase())) spends.push(spend);
-      return false;
-    },
-    buildResult: (partial) => !partial,
-    timeoutMs: ANSWER_TIMEOUT_MS,
-    idleMs: SPEND_IDLE_MS,
-    signal: options.signal,
-  });
-  if (!finished) throw new LivenessUnknownError(`the indexer didn't finish the spend check in ${ANSWER_TIMEOUT_MS / 1000} s`);
+  for (let start = 0; start < nullifiers.length; start += MAX_NULLIFIER_PREFIXES_PER_QUERY) {
+    const finished = await subscribeGraphqlWs<boolean>(indexer.indexerWS, {
+      query: SPENT_NULLIFIERS,
+      variables: { prefixes: nullifiers.slice(start, start + MAX_NULLIFIER_PREFIXES_PER_QUERY), fromBlock: options.fromBlock ?? 0, toBlock: block.height },
+      onNext: (data) => {
+        const spend = (data as { shieldedNullifierTransactions?: CoinSpend }).shieldedNullifierTransactions;
+        // Prefixes match more than the exact nullifier; only an exact one is a spend of the offer's coin.
+        if (spend !== undefined && wanted.has(spend.nullifier.toLowerCase())) spends.push(spend);
+        return false;
+      },
+      buildResult: (partial) => !partial,
+      timeoutMs: ANSWER_TIMEOUT_MS,
+      idleMs: SPEND_IDLE_MS,
+      signal: options.signal,
+    });
+    if (!finished) throw new LivenessUnknownError(`the indexer didn't finish the spend check in ${ANSWER_TIMEOUT_MS / 1000} s`);
+  }
   return spends;
 }
 
