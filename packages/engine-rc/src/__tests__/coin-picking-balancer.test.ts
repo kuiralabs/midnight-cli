@@ -34,7 +34,7 @@ const balance = (picking: CoinPicking<Coin>, coins: Coin[], initial: Map<string,
 const offerRecipe = (picking: CoinPicking<Coin>, coins: Coin[], give: bigint) =>
   picking.offering(new Map([[T, give]]), async () => balance(picking, coins, Imbalances.empty(), Imbalances.fromEntry(T, give)));
 
-// dem2's wallet: 23 small coins and one of 51.
+// The preprod wallet: 23 small coins and one of 51.
 const dem2Coins = (): Coin[] => [...Array.from({ length: 23 }, (_, i) => coin(`s${i}`, BigInt(1 + (i % 2)))), coin('big', 51n)];
 
 describe("mn's coin picking under the SDK's balancer", () => {
