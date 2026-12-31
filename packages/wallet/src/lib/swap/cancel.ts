@@ -76,7 +76,7 @@ export async function cancelSwapOffer(host: Host, options: CancelSwapOfferOption
     // Not taken: cancelled, by the cancel's transaction.
     const { id } = outcome.cancelled[0]!;
     const txHash = outcome.txHash!;
-    const receipt = await receiptOfSubmitted(networkConfig.indexer, txHash, steps, signal, receiptWaitMs, 'Offer cancelled');
+    const receipt = await receiptOfSubmitted(networkConfig, txHash, steps, signal, receiptWaitMs, 'Offer cancelled');
     return { network, id, cancelled: true, txHash, ...(receipt === undefined ? {} : { receipt }) };
   }));
 }

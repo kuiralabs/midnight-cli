@@ -53,6 +53,12 @@ export const dustDefinition: CommandDefinition = {
       agent: ENDPOINT_PARAMS['indexer-ws'],
     },
     {
+      name: 'umbra',
+      takesValue: true,
+      help: ['--umbra <url>         UmbraDB module API to read registrations and receipts from instead of the indexer'],
+      agent: ENDPOINT_PARAMS.umbra,
+    },
+    {
       // Help says register only, but every subcommand resolves its network with it (commands/dust.ts).
       name: 'proof-server',
       takesValue: true,
@@ -62,7 +68,7 @@ export const dustDefinition: CommandDefinition = {
   ],
   help: {
     description: 'Register UTXOs for dust (fee token) generation, check status, or export a restorable snapshot',
-    usage: 'midnight dust <register|status|export> [--wallet <name|file>] [--seed - (export only)] [--proof-server <url>] [--node <url>] [--indexer-ws <url>] [--no-cache (status only)]',
+    usage: 'midnight dust <register|status|export> [--wallet <name|file>] [--seed - (export only)] [--proof-server <url>] [--node <url>] [--indexer-ws <url>] [--umbra <url>] [--no-cache (status only)]',
     flags: [
       'register            Register NIGHT UTXOs for dust generation',
       'status              Check dust registration; if registered, also shows dust balance',
@@ -72,6 +78,7 @@ export const dustDefinition: CommandDefinition = {
       { flag: 'proof-server' },
       { flag: 'node' },
       { flag: 'indexer-ws' },
+      { flag: 'umbra' },
       { flag: 'no-cache' },
       '',
       'Native dust reader: Dust syncs run the native dust-sync sidecar',

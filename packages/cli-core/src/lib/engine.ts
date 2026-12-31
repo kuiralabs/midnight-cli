@@ -119,6 +119,8 @@ export interface ScriptParts {
   /** The environment variables carrying the indexer's URLs, which never go into a script's text. */
   readonly indexerUrlEnv: string;
   readonly indexerWsUrlEnv: string;
+  /** The environment variable carrying the network's UmbraDB URL, set only when it has one: a state script then reads the state from it. */
+  readonly umbraUrlEnv: string;
   /**
    * Defines readContractArgsFile(fs, path), which reads a deploy's or call's
    * arguments (a JSON array) from the file `path` names and deletes it: the

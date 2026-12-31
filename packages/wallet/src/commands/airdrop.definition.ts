@@ -46,11 +46,12 @@ export const airdropDefinition: CommandDefinition = {
     },
     { name: 'node', takesValue: true, help: ['--node <url>         Node RPC endpoint'], agent: ENDPOINT_PARAMS.node },
     { name: 'indexer-ws', takesValue: true, help: ['--indexer-ws <url>   Indexer WebSocket endpoint'], agent: ENDPOINT_PARAMS['indexer-ws'] },
+    { name: 'umbra', takesValue: true, help: ['--umbra <url>        UmbraDB module API to read the receipt from instead of the indexer'], agent: ENDPOINT_PARAMS.umbra },
     { name: 'proof-server', takesValue: true, help: ['--proof-server <url> Proof server endpoint'], agent: ENDPOINT_PARAMS['proof-server'] },
   ],
   help: {
     description: 'Fund a wallet from the genesis wallet (undeployed network only)',
-    usage: 'midnight airdrop [<amount>] [--shielded] [--wallet <name|file|address>] [--network <name>] [--node <url>] [--indexer-ws <url>] [--proof-server <url>] [--verbose]',
+    usage: 'midnight airdrop [<amount>] [--shielded] [--wallet <name|file|address>] [--network <name>] [--node <url>] [--indexer-ws <url>] [--umbra <url>] [--proof-server <url>] [--verbose]',
     flags: [
       `<amount>             Amount in NIGHT to airdrop (default: ${LOCAL_WALLET_FUNDING_NIGHT}, whose Dust`,
       '                     pays fees without waiting once registered)',
@@ -59,6 +60,7 @@ export const airdropDefinition: CommandDefinition = {
       { flag: 'network' },
       { flag: 'node' },
       { flag: 'indexer-ws' },
+      { flag: 'umbra' },
       { flag: 'proof-server' },
       { flag: 'verbose' },
     ],

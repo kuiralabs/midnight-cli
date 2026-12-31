@@ -84,6 +84,12 @@ export const transferDefinition: CommandDefinition = {
       agent: ENDPOINT_PARAMS['indexer-ws'],
     },
     {
+      name: 'umbra',
+      takesValue: true,
+      help: ['--umbra <url>         UmbraDB module API to read the receipt from instead of the indexer'],
+      agent: ENDPOINT_PARAMS.umbra,
+    },
+    {
       name: 'proof-server',
       takesValue: true,
       help: ['--proof-server <url>  Override proof server URL'],
@@ -92,7 +98,7 @@ export const transferDefinition: CommandDefinition = {
   ],
   help: {
     description: 'Send NIGHT tokens to another address, or to several in one transaction (unshielded or --shielded), or any shielded token with --shielded --token',
-    usage: 'midnight transfer <to> <amount> [<to> <amount> ...] | --to-file <file> [--shielded [--token <type>] [--force-shielded]] [--wallet <name|file>] [--network <name>] [--proof-server <url>] [--node <url>] [--indexer-ws <url>] [--verbose]',
+    usage: 'midnight transfer <to> <amount> [<to> <amount> ...] | --to-file <file> [--shielded [--token <type>] [--force-shielded]] [--wallet <name|file>] [--network <name>] [--proof-server <url>] [--node <url>] [--indexer-ws <url>] [--umbra <url>] [--verbose]',
     flags: [
       '<to>                Recipient: a bech32m address (unshielded or shielded) or a wallet name',
       '<amount>            Amount in NIGHT to send; with --token, in the token\'s smallest unit',
@@ -106,6 +112,7 @@ export const transferDefinition: CommandDefinition = {
       { flag: 'proof-server' },
       { flag: 'node' },
       { flag: 'indexer-ws' },
+      { flag: 'umbra' },
       { flag: 'verbose' },
     ],
     examples: [

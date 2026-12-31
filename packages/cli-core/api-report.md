@@ -135,6 +135,7 @@ export interface CliConfig {
     'proof-server'?: string;
     node?: string;
     'indexer-ws'?: string;
+    umbra?: string;
     wallet?: string;
     'account-artifacts'?: string;
 }
@@ -221,6 +222,10 @@ export declare const ENDPOINT_PARAMS: {
     readonly 'proof-server': {
         readonly type: "string";
         readonly description: "Proof server URL (default: the configured one, or the network's)";
+    };
+    readonly umbra: {
+        readonly type: "string";
+        readonly description: "UmbraDB module API URL: balances, transaction status and contract state are read from it (default: the configured one; none: the indexer)";
     };
 };
 export interface FlagDefinition {
@@ -482,6 +487,7 @@ export interface ScriptParts {
     readonly witnessCandidates: readonly string[];
     readonly indexerUrlEnv: string;
     readonly indexerWsUrlEnv: string;
+    readonly umbraUrlEnv: string;
     readonly contractArgsFn: string;
     readonly callPrivateStateFn: string;
     readonly contractArgsFileEnv: string;
@@ -883,6 +889,7 @@ export interface EndpointOverrides {
     proofServer?: string;
     node?: string;
     indexerWS?: string;
+    umbra?: string;
 }
 export declare function getNetworkConfig(name: NetworkName): NetworkConfig;
 export declare function getValidNetworkNames(): readonly string[];
@@ -900,6 +907,7 @@ export interface NetworkConfig {
     node: string;
     proofServer: string;
     networkId: string;
+    umbra?: string;
 }
 export type NetworkName = 'mainnet' | 'preprod' | 'preview' | 'undeployed';
 export declare class NetworkNotNamedError extends UsageError {
@@ -1183,7 +1191,7 @@ export interface TransientRetryOptions {
     readonly onRetry?: (failure: unknown, retry: number, retries: number, delayMs: number) => void;
 }
 export declare function withTransportCode(err: unknown): unknown;
-export type EndpointRole = 'node' | 'indexer' | 'proof server';
+export type EndpointRole = 'node' | 'indexer' | 'proof server' | 'UmbraDB';
 export declare class EndpointUnreachableError extends NetworkError {
     readonly endpoint: EndpointRole;
     readonly url: string;
@@ -1865,6 +1873,7 @@ export interface ScriptParts {
     readonly witnessCandidates: readonly string[];
     readonly indexerUrlEnv: string;
     readonly indexerWsUrlEnv: string;
+    readonly umbraUrlEnv: string;
     readonly contractArgsFn: string;
     readonly callPrivateStateFn: string;
     readonly contractArgsFileEnv: string;

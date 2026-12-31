@@ -44,7 +44,7 @@ export async function deployContract(host: Host, options: DeployContractOptions)
   return withDeployScript(host, options, { running: 'Deploying contract...', done: 'Contract deployed', failed: 'Deploy failed', paying: `deploying ${options.request.info.name}` }, async (deploy, target, cost) => {
     const { runDeploy } = await import('./runner.ts');
     const result = await runDeploy(deploy);
-    const transaction = await reportedTransaction(result, target.networkConfig.indexer, options.signal);
+    const transaction = await reportedTransaction(result, target.networkConfig, options.signal);
     const priced = cost();
     return {
       network: target.network,

@@ -16,7 +16,7 @@ export interface NetworkChoice extends EndpointOverrides {
   network?: NetworkName;
 }
 
-/** What a command's --network, --node, --indexer-ws and --proof-server choose. */
+/** What a command's --network, --node, --indexer-ws, --proof-server and --umbra choose. */
 export function networkChoiceFromArgs(args: ParsedArgs): NetworkChoice {
   return {
     // Resolving refuses a name that is no network's.
@@ -24,6 +24,7 @@ export function networkChoiceFromArgs(args: ParsedArgs): NetworkChoice {
     node: getFlag(args, 'node'),
     indexerWS: getFlag(args, 'indexer-ws'),
     proofServer: getFlag(args, 'proof-server'),
+    umbra: getFlag(args, 'umbra'),
   };
 }
 
@@ -35,7 +36,7 @@ export function networkTargetOf(host: Host, choice: NetworkChoice = {}): PayingT
 /** The target `choice` names, from the config under the state root `root` (a command's call's); the call runs in `host`. */
 export function networkTargetUnder(root: string, host: Host, choice: NetworkChoice): PayingTarget {
   const { network } = choice;
-  const endpoints: EndpointOverrides = { node: choice.node, indexerWS: choice.indexerWS, proofServer: choice.proofServer };
+  const endpoints: EndpointOverrides = { node: choice.node, indexerWS: choice.indexerWS, proofServer: choice.proofServer, umbra: choice.umbra };
   const { name, config: networkConfig } = resolveNetwork({
     args: { command: 'network-target', subcommand: '', positionals: [], flags: { ...(network ? { network } : {}), ...endpointFlags(endpoints) } },
     configDir: root,

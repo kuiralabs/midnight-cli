@@ -185,6 +185,9 @@ export function buildManual(): string {
   out.push(`    ${yellow('proof-server')}   Override proof server URL`);
   out.push(`    ${yellow('node')}           Override substrate RPC URL`);
   out.push(`    ${yellow('indexer-ws')}     Override indexer WebSocket URL`);
+  out.push(`    ${yellow('umbra')}          UmbraDB module API URL, kept per network. When set, balances,`);
+  out.push(`                   transaction status and contract state are read from it; the`);
+  out.push(`                   indexer still serves the syncs and every write.`);
   out.push(`    ${yellow('blockfrost-project-id')}`);
   out.push(`                   Your Blockfrost project id for preprod or mainnet, whose`);
   out.push(`                   indexer and node Blockfrost serves (nightpreprod... or`);

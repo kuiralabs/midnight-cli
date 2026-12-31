@@ -167,6 +167,13 @@ export const contractDefinition: CommandDefinition = {
       agent: ENDPOINT_PARAMS['indexer-ws'],
     },
     {
+      name: 'umbra',
+      takesValue: true,
+      subcommands: ON_CHAIN,
+      help: ['--umbra <url>                 UmbraDB module API to read state and receipts from instead of the indexer'],
+      agent: ENDPOINT_PARAMS.umbra,
+    },
+    {
       name: 'proof-server',
       takesValue: true,
       subcommands: ON_CHAIN,
@@ -193,6 +200,7 @@ export const contractDefinition: CommandDefinition = {
       { flag: 'wallet' },
       { flag: 'node' },
       { flag: 'indexer-ws' },
+      { flag: 'umbra' },
       { flag: 'proof-server' },
       { flag: 'secret-key' },
       { flag: 'secret-key-file' },

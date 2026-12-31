@@ -140,7 +140,7 @@ export async function airdropNight(host: Host, options: AirdropNightOptions): Pr
     }
   }).catch(async (err: unknown) => { throw await explainProofFailure(err, networkConfig.proofServer, signal); });
 
-  const receipt = await receiptOfSubmitted(networkConfig.indexer, txHash, steps, signal, receiptWaitMs);
+  const receipt = await receiptOfSubmitted(networkConfig, txHash, steps, signal, receiptWaitMs);
   const dustRegistered = shielded ? undefined : await dustRegistrationOf(recipient, networkConfig.indexerWS, signal);
   return { network, txHash, recipient, shielded, ...(receipt === undefined ? {} : { receipt }), ...(dustRegistered === undefined ? {} : { dustRegistered }) };
 }

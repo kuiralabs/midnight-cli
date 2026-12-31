@@ -136,9 +136,10 @@ export const testDefinition: CommandDefinition = {
       agent: { type: 'string', description: 'Browser strategy only — full URL Claude opens (default http://localhost:<port>/).' },
     },
     // Accepted, but test reads none of them (a run resolves endpoints from dapp.test.json's network).
-    { name: 'node', takesValue: true, help: ['--node, --indexer-ws, --proof-server', '                              Accepted but unused: a run takes its network from dapp.test.json'], agent: { notForAgents: 'test reads no endpoint flag: a run takes its network from dapp.test.json' } },
+    { name: 'node', takesValue: true, help: ['--node, --indexer-ws, --proof-server, --umbra', '                              Accepted but unused: a run takes its network from dapp.test.json'], agent: { notForAgents: 'test reads no endpoint flag: a run takes its network from dapp.test.json' } },
     { name: 'indexer-ws', takesValue: true, agent: { notForAgents: 'test reads no endpoint flag: a run takes its network from dapp.test.json' } },
     { name: 'proof-server', takesValue: true, agent: { notForAgents: 'test reads no endpoint flag: a run takes its network from dapp.test.json' } },
+    { name: 'umbra', takesValue: true, agent: { notForAgents: 'test reads no endpoint flag: a run takes its network from dapp.test.json' } },
   ],
   help: {
     description: 'Generate and run E2E test suites for Midnight dApps',

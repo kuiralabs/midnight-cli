@@ -78,7 +78,7 @@ export async function takeSwapOffer(host: Host, options: TakeSwapOfferOptions): 
     const steps = progressSteps(onProgress);
     steps.start('Checking the offer, adding this half and proving the swap...');
     const txHash = await takeOffer(session, await host.engines.load(sdkSetOf(network, target.root)), offer, agreed, networkConfig, now, signal);
-    const receipt = await receiptOfSubmitted(networkConfig.indexer, txHash, steps, signal, receiptWaitMs, 'Swap submitted');
+    const receipt = await receiptOfSubmitted(networkConfig, txHash, steps, signal, receiptWaitMs, 'Swap submitted');
     return { network, id, txHash, ...(receipt === undefined ? {} : { receipt }) };
   }));
 }

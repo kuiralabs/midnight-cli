@@ -42,7 +42,7 @@ export async function runTool(tool: RegisteredTool, params: Readonly<Record<stri
 }
 
 /** The endpoint parameters, and how a confirmation names each. */
-const ENDPOINTS = [['node', 'node'], ['indexer-ws', 'indexer'], ['proof-server', 'proof server']] as const;
+const ENDPOINTS = [['node', 'node'], ['indexer-ws', 'indexer'], ['proof-server', 'proof server'], ['umbra', 'UmbraDB']] as const;
 
 /**
  * The endpoints the call is sent to other than the network's own, for the

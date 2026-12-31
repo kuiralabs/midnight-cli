@@ -109,6 +109,12 @@ export const swapDefinition: CommandDefinition = {
       agent: ENDPOINT_PARAMS['indexer-ws'],
     },
     {
+      name: 'umbra',
+      takesValue: true,
+      help: ['--umbra <url>                 UmbraDB module API to read receipts from instead of the indexer'],
+      agent: ENDPOINT_PARAMS.umbra,
+    },
+    {
       name: 'proof-server',
       takesValue: true,
       help: ['--proof-server <url>          Proof server endpoint'],
@@ -139,6 +145,7 @@ export const swapDefinition: CommandDefinition = {
       { flag: 'network' },
       { flag: 'node' },
       { flag: 'indexer-ws' },
+      { flag: 'umbra' },
       { flag: 'proof-server' },
       { flag: 'verbose' },
       '--json                        Output structured JSON',

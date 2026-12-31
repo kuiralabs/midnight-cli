@@ -10,6 +10,7 @@
 
 import WebSocket from 'ws';
 import { checkLedgerSupported, fetchProtocolVersion } from './ledger-guard.ts';
+import { UMBRA_ROUTES } from './umbra-reads.ts';
 import { assertEndpointUsable, endpointRefusal, endpointRefusalFromWsError, endpointUnreachable, isBlockfrostUrl, throwIfCancelled, CancelledError, NotAProofServerError, type EndpointRole, type NetworkConfig } from '@kuiralabs/midnight-cli-core';
 
 const PROBE_TIMEOUT_MS = 10_000;
@@ -49,6 +50,8 @@ export const REACHABILITY_TIMEOUT_MS = 5_000;
 /** The endpoints a command needs: the indexer's (HTTP) URL, the node's and the proof server's. */
 export interface NeededEndpoints {
   readonly indexer?: string;
+  /** The network's UmbraDB, when it has one: its chain head must answer. */
+  readonly umbra?: string;
   readonly node?: string;
   readonly proofServer?: string;
 }
@@ -72,12 +75,14 @@ export interface ReachabilityOptions {
 type ProbeOutcome = undefined | { readonly refused: Error } | { readonly unreachable: unknown };
 
 /**
- * The endpoints `network` has that `needs` names (by default the indexer and
- * the node; the proof server for a command that proves).
+ * The endpoints `network` has that `needs` names (by default the indexer, its
+ * UmbraDB when it has one, and the node; the proof server for a command that
+ * proves).
  */
-export function endpointsOf(network: Pick<NetworkConfig, 'indexer' | 'node' | 'proofServer'>, needs: { proofServer?: boolean; node?: boolean } = {}): NeededEndpoints {
+export function endpointsOf(network: Pick<NetworkConfig, 'indexer' | 'node' | 'proofServer' | 'umbra'>, needs: { proofServer?: boolean; node?: boolean } = {}): NeededEndpoints {
   return {
     indexer: network.indexer,
+    ...(network.umbra === undefined ? {} : { umbra: network.umbra }),
     ...(needs.node === false ? {} : { node: network.node }),
     ...(needs.proofServer === true ? { proofServer: network.proofServer } : {}),
   };
@@ -86,7 +91,7 @@ export function endpointsOf(network: Pick<NetworkConfig, 'indexer' | 'node' | 'p
 /**
  * Throws, within a few seconds, when an endpoint the command needs doesn't
  * answer: an EndpointUnreachableError (NETWORK_ERROR) naming it, its URL and
- * why, for the first of them in the order indexer, node, proof server. The
+ * why, for the first of them in the order indexer, UmbraDB, node, proof server. The
  * node counts as answering when it takes a WebSocket upgrade. The indexer
  * when it answers a query with a status below 500: a 502 is a gateway with no
  * indexer behind it, and a sync against it waits out its deadline. The proof
@@ -101,6 +106,7 @@ export async function assertEndpointsReachable(needed: NeededEndpoints, options:
   const request = options.request ?? fetch;
   const probes: Array<[EndpointRole, string, Promise<ProbeOutcome>]> = [];
   if (needed.indexer !== undefined) probes.push(['indexer', needed.indexer, probeHttp(request, needed.indexer, 'POST', timeoutMs, options.signal, indexerAnswer)]);
+  if (needed.umbra !== undefined) probes.push(['UmbraDB', needed.umbra, probeHttp(request, `${needed.umbra.replace(/\/+$/, '')}${UMBRA_ROUTES.head}`, 'GET', timeoutMs, options.signal, umbraAnswer)]);
   if (needed.node !== undefined) probes.push(['node', needed.node, probeWebSocket(needed.node, timeoutMs, options.signal)]);
   if (needed.proofServer !== undefined) probes.push(['proof server', needed.proofServer, probeHttp(request, versionUrlOf(needed.proofServer), 'GET', timeoutMs, options.signal, proofServerAnswer(needed.proofServer))]);
   const outcomes = await Promise.all(probes.map(([, , probe]) => probe));
@@ -132,6 +138,14 @@ const indexerAnswer: AnswerCheck = async (url, response) => {
   const refusal = endpointRefusal(url, response.status);
   if (refusal !== undefined) return { refused: refusal };
   return response.status >= 500 ? { unreachable: new Error(`it answered ${statusText(response)}, so no indexer is serving there`) } : undefined;
+};
+
+/** UmbraDB answers when its chain head does (200); a refusal (its limit) is that error, anything else means no module API is serving there. */
+const umbraAnswer: AnswerCheck = async (url, response) => {
+  await response.body?.cancel().catch(() => {});
+  const refusal = endpointRefusal(url, response.status);
+  if (refusal !== undefined) return { refused: refusal };
+  return response.ok ? undefined : { unreachable: new Error(`its ${UMBRA_ROUTES.head} answered ${statusText(response)}, so no UmbraDB module API is serving there`) };
 };
 
 /** A proof server's `/version` body: "9.0.0". */

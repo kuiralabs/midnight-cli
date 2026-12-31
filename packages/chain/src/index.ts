@@ -4,7 +4,7 @@
 // listed, so the API is what this file says. The chain's commands, codes and
 // guidance are "./commands".
 
-export { type BalanceSummary, checkBalance, isNativeToken } from './lib/balance-subscription.ts';
+export { type BalanceSummary, checkBalance, fetchUnshieldedBalance, isNativeToken, type UnshieldedBalanceSource } from './lib/balance-subscription.ts';
 export { assertChainClockCurrent, ChainClockBehindError, fetchChainTime } from './lib/chain-clock.ts';
 export { getChainGenesisHash } from './lib/chain-id.ts';
 export { assertEndpointsReachable, assertNetworkAnswers, assertNetworkReady, endpointsOf, type NeededEndpoints, REACHABILITY_TIMEOUT_MS, type ReachabilityOptions } from './lib/endpoint-check.ts';
@@ -23,4 +23,5 @@ export { explainProofFailure } from './lib/proof-failure.ts';
 export { waitForProofServerReady } from './lib/proof-server-ready.ts';
 export { type Receipt, RECEIPT_WAIT_MS, receiptJson, receiptOf } from './lib/tx-receipt.ts';
 export { fetchPartialSuccessSegments, type SegmentResult } from './lib/tx-segments.ts';
-export { fetchTransactionStatus, transactionStatus, type TransactionStatus } from './lib/tx-status.ts';
+export { fetchTransactionStatus, fetchTransactionStatusFrom, statusSourceName, transactionStatus, type TransactionStatus, type TxStatusSource } from './lib/tx-status.ts';
+export { fetchUmbraContractState, fetchUmbraProtocolVersion, isUmbraContractDeployed, UMBRA_ROUTES } from './lib/umbra-reads.ts';

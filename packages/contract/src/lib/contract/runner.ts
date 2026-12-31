@@ -142,6 +142,7 @@ export interface StateResult {
 // and the script is a file in the dApp's directory until the run ends.
 const INDEXER_URL_ENV = 'MN_INDEXER_URL';
 const INDEXER_WS_URL_ENV = 'MN_INDEXER_WS_URL';
+const UMBRA_URL_ENV = 'MN_UMBRA_URL';
 
 // The wallet's private-state secret, store password and store account reach a
 // deploy or call script through its environment too, never its text or argv.
@@ -173,6 +174,7 @@ export function indexerEnvironment(networkConfig: NetworkConfig): Record<string,
   return {
     [INDEXER_URL_ENV]: networkConfig.indexer,
     [INDEXER_WS_URL_ENV]: networkConfig.indexerWS ?? networkConfig.indexer.replace('http', 'ws'),
+    ...(networkConfig.umbra === undefined ? {} : { [UMBRA_URL_ENV]: networkConfig.umbra }),
   };
 }
 
@@ -585,6 +587,7 @@ export const SCRIPT_PARTS: ScriptParts = {
   witnessCandidates: WITNESS_FILE_CANDIDATES,
   indexerUrlEnv: INDEXER_URL_ENV,
   indexerWsUrlEnv: INDEXER_WS_URL_ENV,
+  umbraUrlEnv: UMBRA_URL_ENV,
   contractArgsFn: CONTRACT_ARGS_FN,
   callPrivateStateFn: CALL_PRIVATE_STATE_FN,
   contractArgsFileEnv: CONTRACT_ARGS_FILE_ENV,

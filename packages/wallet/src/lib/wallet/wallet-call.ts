@@ -28,7 +28,7 @@ export interface WalletOpened {
 
 /** The network's pick of the endpoints `options` gives. */
 export function networkChoiceOf(options: NetworkChoice): NetworkChoice {
-  return { network: options.network, node: options.node, indexerWS: options.indexerWS, proofServer: options.proofServer };
+  return { network: options.network, node: options.node, indexerWS: options.indexerWS, proofServer: options.proofServer, umbra: options.umbra };
 }
 
 /** The wallet's unshielded address on `network`: the one its file saved, else derived from its seed. */

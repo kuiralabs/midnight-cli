@@ -9,11 +9,23 @@
 
 import { UsageError, throwIfCancelled, sleep, progressSteps, type ProgressListener } from '@kuiralabs/midnight-cli-core';
 import { queryIndexer } from './indexer-graphql.ts';
+import { fetchUmbraTransactionStatus } from './umbra-reads.ts';
 
 const QUERY_TIMEOUT_MS = 10_000;
 const POLL_INTERVAL_MS = 2_000;
 /** How long a wait for the indexer to list a transaction lasts when not told. */
 export const TX_STATUS_WAIT_MS = 120_000;
+
+/** Where a transaction's status is read: UmbraDB when the network has one (no fee then), else the indexer (its HTTP GraphQL URL). A NetworkConfig is one. */
+export interface TxStatusSource {
+  readonly indexer: string;
+  readonly umbra?: string;
+}
+
+/** What answers for `source`, as a message names it: UmbraDB, or the indexer. */
+export function statusSourceName(source: TxStatusSource): string {
+  return source.umbra === undefined ? 'the indexer' : 'UmbraDB';
+}
 
 /** How a transaction was looked up: by its hash or by one of its identifiers. */
 export type TxReference = { hash: string } | { identifier: string };
@@ -95,13 +107,18 @@ export async function fetchTransactionStatus(indexerHttpUrl: string, ref: TxRefe
   };
 }
 
+/** What `source` knows of a transaction now. Throws IndexerQueryError when it can't answer. */
+export function fetchTransactionStatusFrom(source: TxStatusSource, ref: TxReference, signal?: AbortSignal): Promise<TransactionStatus> {
+  return source.umbra === undefined ? fetchTransactionStatus(source.indexer, ref, signal) : fetchUmbraTransactionStatus(source.umbra, ref, signal);
+}
+
 /**
- * Ask the indexer until it has the transaction or `timeoutMs` passes; the last
+ * Ask `source` until it has the transaction or `timeoutMs` passes; the last
  * answer either way. Throws CancelledError when `signal` cancels it, and
- * IndexerQueryError when the indexer can't answer.
+ * IndexerQueryError when it can't answer.
  */
 export async function waitForTransactionStatus(
-  indexerHttpUrl: string,
+  source: TxStatusSource,
   ref: TxReference,
   timeoutMs: number,
   signal?: AbortSignal,
@@ -109,7 +126,7 @@ export async function waitForTransactionStatus(
 ): Promise<TransactionStatus> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
-    const status = await fetchTransactionStatus(indexerHttpUrl, ref, signal);
+    const status = await fetchTransactionStatusFrom(source, ref, signal);
     const left = deadline - Date.now();
     if (status.state === 'final' || left <= 0) return status;
     await sleep(Math.min(intervalMs, left), signal);
@@ -117,10 +134,10 @@ export async function waitForTransactionStatus(
 }
 
 export interface TransactionStatusOptions {
-  /** The indexer's GraphQL URL (HTTP), as a network's `indexer` endpoint. */
-  indexer: string;
+  /** Where to read it: the network's indexer, or its UmbraDB when it has one. */
+  source: TxStatusSource;
   ref: TxReference;
-  /** Ask until the indexer has the transaction or `timeoutMs` passes; otherwise ask once. */
+  /** Ask until `source` has the transaction or `timeoutMs` passes; otherwise ask once. */
   wait?: boolean;
   /** How long `wait` asks, in milliseconds (TX_STATUS_WAIT_MS when not given). */
   timeoutMs?: number;
@@ -129,19 +146,20 @@ export interface TransactionStatusOptions {
 }
 
 /**
- * What became of a transaction: what the indexer knows of it now, or, with
+ * What became of a transaction: what `source` knows of it now, or, with
  * `wait`, once it lists it or the time passes. Throws CancelledError when
  * `signal` cancels it (a call cancelled already never asks), and
- * IndexerQueryError when the indexer can't answer.
+ * IndexerQueryError when `source` can't answer.
  */
 export async function transactionStatus(options: TransactionStatusOptions): Promise<TransactionStatus> {
-  const { indexer, ref, wait = false, timeoutMs = TX_STATUS_WAIT_MS, signal } = options;
+  const { source, ref, wait = false, timeoutMs = TX_STATUS_WAIT_MS, signal } = options;
   throwIfCancelled(signal);
   const steps = progressSteps(options.onProgress);
-  steps.start(wait ? 'Waiting for the indexer to list it...' : 'Asking the indexer...');
+  const asked = statusSourceName(source);
+  steps.start(wait ? `Waiting for ${asked} to list it...` : `Asking ${asked}...`);
   const status = wait
-    ? await waitForTransactionStatus(indexer, ref, timeoutMs, signal)
-    : await fetchTransactionStatus(indexer, ref, signal);
+    ? await waitForTransactionStatus(source, ref, timeoutMs, signal)
+    : await fetchTransactionStatusFrom(source, ref, signal);
   steps.done(status.state === 'final' ? 'Final' : 'Not found');
   return status;
 }

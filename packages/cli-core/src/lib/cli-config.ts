@@ -26,6 +26,8 @@ export interface NetworkEndpointOverrides {
   'proof-server'?: string;
   node?: string;
   'indexer-ws'?: string;
+  /** An UmbraDB module API (http or https): the reads it serves go to it instead of the indexer. */
+  umbra?: string;
 }
 
 /** What is kept per network: endpoint overrides, and the Blockfrost project id of a network Blockfrost serves. */
@@ -58,6 +60,7 @@ export interface CliConfig {
   'proof-server'?: string;
   node?: string;
   'indexer-ws'?: string;
+  umbra?: string;
   wallet?: string;
   /** Where mn grant gets the account contract's proving artefacts: an absolute folder or an http(s) URL (account-artifacts.ts). For every network: it is the account build's. */
   'account-artifacts'?: string;
@@ -67,7 +70,7 @@ const DEFAULT_CLI_CONFIG: CliConfig = {
   network: 'undeployed',
 };
 
-const VALID_CONFIG_KEYS: readonly string[] = ['network', 'proof-server', 'node', 'indexer-ws', 'wallet', PROJECT_ID_KEY, ACCOUNT_ARTIFACTS_KEY] as const;
+const VALID_CONFIG_KEYS: readonly string[] = ['network', 'proof-server', 'node', 'indexer-ws', 'umbra', 'wallet', PROJECT_ID_KEY, ACCOUNT_ARTIFACTS_KEY] as const;
 
 /**
  * Aliases mapped to canonical config keys. Keeps integrations that learned
@@ -85,13 +88,14 @@ function resolveConfigKey(key: string): string {
   return CONFIG_KEY_ALIASES[key] ?? key;
 }
 
-const ENDPOINT_KEYS: ReadonlySet<string> = new Set(['proof-server', 'node', 'indexer-ws']);
+const ENDPOINT_KEYS: ReadonlySet<string> = new Set(['proof-server', 'node', 'indexer-ws', 'umbra']);
 
-/** The URL schemes each endpoint is reached by: the node and the indexer's subscriptions over WebSocket, the proof server over HTTP. */
+/** The URL schemes each endpoint is reached by: the node and the indexer's subscriptions over WebSocket, the proof server and UmbraDB over HTTP. */
 const ENDPOINT_SCHEMES: Readonly<Record<keyof NetworkEndpointOverrides, readonly string[]>> = {
   node: ['ws', 'wss'],
   'indexer-ws': ['ws', 'wss'],
   'proof-server': ['http', 'https'],
+  umbra: ['http', 'https'],
 };
 
 /** Refuses, as a usage error, a value for an endpoint key that is not a URL of a scheme that endpoint is reached by. */
@@ -211,6 +215,8 @@ export function getEndpointOverridesForNetwork(
     'proof-server': scoped['proof-server'] ?? (flatApplies ? config['proof-server'] : undefined),
     node: scoped.node ?? (flatApplies ? config.node : undefined),
     'indexer-ws': scoped['indexer-ws'] ?? (flatApplies ? config['indexer-ws'] : undefined),
+    // Only ever written per network: there is no legacy flat umbra key.
+    umbra: scoped.umbra,
   };
 }
 

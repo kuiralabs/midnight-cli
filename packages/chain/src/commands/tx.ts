@@ -25,7 +25,7 @@ export default async function txCommand(args: ParsedArgs, ctx: CallContext): Pro
 
   const progress = spinnerReporter(ctx.progress, jsonMode);
   const wait = hasFlag(args, 'wait');
-  const status = await transactionStatus({ indexer: config.indexer, ref, wait, timeoutMs, signal: ctx.signal, onProgress: progress.report });
+  const status = await transactionStatus({ source: config, ref, wait, timeoutMs, signal: ctx.signal, onProgress: progress.report });
   // A wait that ended without the transaction gave up: SYNC_TIMEOUT (exit 4), never notFound with exit 0, so a script tells it from one that landed.
   if (wait && status.state === 'notFound') {
     throw new SyncTimeoutError(

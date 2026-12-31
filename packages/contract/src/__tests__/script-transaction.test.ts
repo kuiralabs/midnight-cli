@@ -23,7 +23,7 @@ afterEach(() => indexer.close());
 
 describe('reportedTransaction', () => {
   it('gives the identifier as txHash, looks the receipt up by it, and the receipt keeps the hash', async () => {
-    const reported = await reportedTransaction({ txHash: HASH, txId: IDENTIFIER }, indexer.url);
+    const reported = await reportedTransaction({ txHash: HASH, txId: IDENTIFIER }, { indexer: indexer.url });
     expect(reported.txHash).toBe(IDENTIFIER);
     expect(reported.txHash).toHaveLength(66);
     expect(indexer.requests[0]!.variables).toEqual({ offset: { identifier: IDENTIFIER } });
@@ -31,7 +31,7 @@ describe('reportedTransaction', () => {
   });
 
   it('gives nothing when the script reported no transaction (a dry run)', async () => {
-    expect(await reportedTransaction({}, indexer.url)).toEqual({});
+    expect(await reportedTransaction({}, { indexer: indexer.url })).toEqual({});
     expect(indexer.requests).toEqual([]);
   });
 });

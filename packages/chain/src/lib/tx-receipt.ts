@@ -5,7 +5,7 @@
 import { CancelledError } from '@kuiralabs/midnight-cli-core';
 import { toDust } from '@kuiralabs/midnight-cli-core/ui';
 import { IndexerQueryError } from './indexer-graphql.ts';
-import { type FinalTransaction, type TransactionStatus, parseTxReference, waitForTransactionStatus } from './tx-status.ts';
+import { type FinalTransaction, type TransactionStatus, type TxStatusSource, parseTxReference, statusSourceName, waitForTransactionStatus } from './tx-status.ts';
 
 /** How long a command that submitted waits for the indexer to list its transaction. */
 export const RECEIPT_WAIT_MS = 60_000;
@@ -17,18 +17,19 @@ export type Receipt =
 
 /**
  * The receipt of a transaction this call submitted (`txId`, its hash or
- * identifier). Never throws: the transaction is submitted whatever the indexer
- * says, so a lagging or unreachable indexer, or the call's cancellation, gives
- * a receipt that says why it is missing.
+ * identifier), from `source` (the network's indexer, or its UmbraDB). Never
+ * throws: the transaction is submitted whatever `source` says, so a lagging or
+ * unreachable one, or the call's cancellation, gives a receipt that says why it
+ * is missing.
  */
-export async function receiptOf(indexerHttpUrl: string, txId: string, signal?: AbortSignal, waitMs: number = RECEIPT_WAIT_MS): Promise<Receipt> {
+export async function receiptOf(source: TxStatusSource, txId: string, signal?: AbortSignal, waitMs: number = RECEIPT_WAIT_MS): Promise<Receipt> {
   try {
-    const status = await waitForTransactionStatus(indexerHttpUrl, parseTxReference(txId), waitMs, signal);
+    const status = await waitForTransactionStatus(source, parseTxReference(txId), waitMs, signal);
     if (status.state === 'final') return { listed: true, transaction: status };
-    return { listed: false, reason: `the indexer has not listed it after ${Math.round(waitMs / 1000)} s` };
+    return { listed: false, reason: `${statusSourceName(source)} has not listed it after ${Math.round(waitMs / 1000)} s` };
   } catch (err) {
-    if (err instanceof CancelledError) return { listed: false, reason: 'cancelled while waiting for the indexer' };
-    if (err instanceof IndexerQueryError) return { listed: false, reason: `the indexer did not answer: ${err.message}` };
+    if (err instanceof CancelledError) return { listed: false, reason: `cancelled while waiting for ${statusSourceName(source)}` };
+    if (err instanceof IndexerQueryError) return { listed: false, reason: `${statusSourceName(source)} did not answer: ${err.message}` };
     throw err;
   }
 }

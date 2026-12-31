@@ -34,7 +34,7 @@ import {
   savedDustOffset,
 } from './facade.ts';
 import { loadDustCache, saveDustCache, dustPublicKeyHexFromSeed, validateDustCacheChainId } from './dust-direct-cache.ts';
-import { getChainGenesisHash, checkLedgerSupported, fetchGenesisProtocolVersion, fetchProtocolVersion, isDustTimelineEmpty, checkBalance, type BalanceSummary, callNodeRpc, fetchEventTip, isCursorBeyondTip, type LedgerEventStream } from '@kuiralabs/midnight-chain';
+import { getChainGenesisHash, checkLedgerSupported, fetchGenesisProtocolVersion, fetchProtocolVersion, isDustTimelineEmpty, fetchUnshieldedBalance, type BalanceSummary, callNodeRpc, fetchEventTip, isCursorBeyondTip, type LedgerEventStream } from '@kuiralabs/midnight-chain';
 import { readDustBalanceDirect, type DustDirectResult, type DustRetention } from './dust-direct.ts';
 import { DustEventFold } from './dust-event-fold.ts';
 import { dustKeysFromSeed, type DustLedgerState } from './dust-ledger-state.ts';
@@ -119,7 +119,7 @@ export interface RepoDeps {
   now?: () => number;
   /** Tip fetcher. Default: substrate `chain_getBlockHash`. */
   fetchTip?: (network: NetworkConfig, signal?: AbortSignal) => Promise<TipFingerprint>;
-  /** Unshielded balance fetcher. Default: existing `checkBalance` over indexer WS. `signal` cancels it. */
+  /** Unshielded balance fetcher. Default: the network's UmbraDB when it has one, else the indexer's subscription. `signal` cancels it. */
   fetchUnshielded?: (
     address: string,
     network: NetworkConfig,
@@ -936,7 +936,7 @@ function defaultUnshieldedFetcher(
   onProgress?: (current: number, highest: number) => void,
   signal?: AbortSignal,
 ): Promise<BalanceSummary> {
-  return checkBalance(address, network.indexerWS, onProgress, signal);
+  return fetchUnshieldedBalance(network, address, onProgress, signal);
 }
 
 function defaultDustFetcher(

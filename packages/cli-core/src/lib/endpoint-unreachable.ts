@@ -7,10 +7,10 @@ import { PROOF_SERVER_DOCKER_RUN } from './constants.ts';
 import { NetworkError } from './errors.ts';
 
 /** An endpoint a network has. */
-export type EndpointRole = 'node' | 'indexer' | 'proof server';
+export type EndpointRole = 'node' | 'indexer' | 'proof server' | 'UmbraDB';
 
 /** The flag, and the config key, that set each endpoint. */
-const SETTING_OF: Readonly<Record<EndpointRole, string>> = { node: 'node', indexer: 'indexer-ws', 'proof server': 'proof-server' };
+const SETTING_OF: Readonly<Record<EndpointRole, string>> = { node: 'node', indexer: 'indexer-ws', 'proof server': 'proof-server', UmbraDB: 'umbra' };
 
 /** A transport's codes, in words. */
 const REASON_OF_CODE: Readonly<Record<string, string>> = {

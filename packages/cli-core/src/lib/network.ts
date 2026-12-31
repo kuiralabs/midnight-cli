@@ -21,6 +21,8 @@ export interface NetworkConfig {
   node: string;
   proofServer: string;
   networkId: string;
+  /** An UmbraDB module API, when one is set: the reads it serves (umbra-reads.ts) go to it, the rest to the indexer. */
+  umbra?: string;
 }
 
 const NETWORK_CONFIGS: Record<NetworkName, NetworkConfig> = {
@@ -293,7 +295,16 @@ export function resolveNetworkConfig(name: NetworkName, options: ResolveNetworkC
     config.indexerWS = given.indexerWS;
     config.indexer = indexerHttpFromWs(given.indexerWS);
   }
+  setUmbra(config, given.umbra);
   return config;
+}
+
+/** The `--umbra` value that reads from the indexer even where config names an UmbraDB. */
+export const UMBRA_OFF = 'none';
+
+function setUmbra(config: NetworkConfig, umbra: string | undefined): void {
+  if (umbra === UMBRA_OFF) delete config.umbra;
+  else if (umbra !== undefined) config.umbra = umbra;
 }
 
 /**
@@ -311,6 +322,7 @@ export interface EndpointOverrides {
   proofServer?: string;
   node?: string;
   indexerWS?: string;
+  umbra?: string;
 }
 
 /** The CLI flags carrying these endpoints, for building parsed args in code. */
@@ -319,6 +331,7 @@ export function endpointFlags(e: EndpointOverrides): Record<string, string> {
   if (e.node !== undefined) flags.node = e.node;
   if (e.indexerWS !== undefined) flags['indexer-ws'] = e.indexerWS;
   if (e.proofServer !== undefined) flags['proof-server'] = e.proofServer;
+  if (e.umbra !== undefined) flags.umbra = e.umbra;
   return flags;
 }
 
@@ -343,6 +356,7 @@ export function applyEndpointOverrides(
   config.proofServer = flagOverrides.proofServer ?? scoped['proof-server'] ?? config.proofServer;
   config.node = flagOverrides.node ?? scoped.node ?? config.node;
   config.indexerWS = flagOverrides.indexerWS ?? scoped['indexer-ws'] ?? config.indexerWS;
+  setUmbra(config, flagOverrides.umbra ?? scoped.umbra ?? config.umbra);
 
   // Keep indexer HTTP in sync if indexer WS was overridden
   if (flagOverrides.indexerWS ?? scoped['indexer-ws']) {
