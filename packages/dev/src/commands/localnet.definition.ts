@@ -48,7 +48,7 @@ export const localnetDefinition: CommandDefinition = {
   intro: { brief: 'Manage local network', order: 15 },
   needsWalletSdk: false,
   shell: {},
-  errors: { codes: [RESOLVES_NETWORK, LOADS_ENGINE, 'NETWORK_ERROR', 'SYNC_TIMEOUT'] },
+  errors: { codes: [RESOLVES_NETWORK, LOADS_ENGINE, 'NETWORK_ERROR', 'INDEXER_QUERY_REFUSED', 'SYNC_TIMEOUT'] },
   load: () => import('./localnet.ts'),
   mcp: {
     tools: [

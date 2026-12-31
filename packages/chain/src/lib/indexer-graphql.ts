@@ -23,6 +23,22 @@ export class IndexerUnreachableError extends IndexerQueryError {
 }
 
 /**
+ * The indexer answered a query with GraphQL errors: it refused the query as
+ * asked, so the same query fails again. `said` is the indexer's words.
+ */
+export class IndexerQueryRefusedError extends IndexerQueryError {
+  readonly code = 'INDEXER_QUERY_REFUSED';
+  readonly said: string;
+
+  constructor(said: string, options?: { cause?: unknown }) {
+    super(`The indexer refused the query: "${said}". Retrying it unchanged fails the same way. If the indexer names a limit, mn should have split the query to fit it: report this as a bug in mn.`, options);
+    this.said = said;
+    this.name = 'IndexerQueryRefusedError';
+    Object.setPrototypeOf(this, IndexerQueryRefusedError.prototype);
+  }
+}
+
+/**
  * POST `query` to the indexer and return its `data`. Throws IndexerQueryError
  * when there is none to return, and CancelledError when `signal` cancels it.
  */
@@ -56,7 +72,7 @@ export async function queryIndexer<TData>(
     throwIfCancelled(signal);
     throw new IndexerQueryError(`the answer is not JSON: ${(err as Error).message}`);
   }
-  if (body.errors?.length) throw new IndexerQueryError(body.errors.map((e) => e.message).join('; '));
+  if (body.errors?.length) throw new IndexerQueryRefusedError(body.errors.map((e) => e.message).join('; '));
   if (body.data == null) throw new IndexerQueryError('the answer has no data');
   return body.data;
 }

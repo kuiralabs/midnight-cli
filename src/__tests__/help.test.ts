@@ -226,6 +226,7 @@ describe('help — the lists come from the registry', () => {
     expect(out.split('Errors:\n')[1]).toBe([
       '  NETWORK_ERROR                  4  Indexer/node/proof-server connection refused or DNS failure.',
       '  SYNC_TIMEOUT                   4  Long-running wallet sync hit its deadline. Common on a hosted-network first-cold-sync.',
+      "  INDEXER_QUERY_REFUSED          4  The indexer answered a query with a GraphQL error: it refused the query as mn asked it (one over a limit of the indexer's, or one it doesn't take). The message quotes the indexer's words.",
       '  Also: the network codes, and INVALID_ARGS, CANCELLED, UNKNOWN, UNSUPPORTED_NODE, NO_STATE_ROOT (mn manual lists them all).',
       '',
       '',
@@ -255,6 +256,7 @@ describe('help — the lists come from the registry', () => {
       { code: 'BLOCKFROST_LIMIT_REACHED', exitCode: 4 },
       { code: 'ENDPOINT_LIMIT_REACHED', exitCode: 4 },
       { code: 'ENDPOINT_SHUT_DOWN', exitCode: 4 },
+      { code: 'INDEXER_QUERY_REFUSED', exitCode: 4 },
     ]);
     expect(tx.errorSets).toStrictEqual(['network']);
     // Success, its codes' 4, and every command's: INVALID_ARGS 2, CANCELLED 7, the rest 1.

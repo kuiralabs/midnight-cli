@@ -37,7 +37,7 @@ export const infoDefinition: CommandDefinition = {
   intro: { brief: 'Display wallet metadata', order: 2 },
   needsWalletSdk: false,
   shell: {},
-  errors: { codes: [RESOLVES_NETWORK, OPENS_WALLET, LOADS_ENGINE, 'NETWORK_ERROR'] },
+  errors: { codes: [RESOLVES_NETWORK, OPENS_WALLET, LOADS_ENGINE, 'NETWORK_ERROR', 'INDEXER_QUERY_REFUSED'] },
   load: () => import('./info.ts'),
   mcp: {
     tools: [

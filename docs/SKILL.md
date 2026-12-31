@@ -190,6 +190,7 @@ Every MCP tool error returns `{ error: true, code: <ERROR_CODE>, message: <human
 | `BLOCKFROST_LIMIT_REACHED` | Blockfrost's plan limit or rate limit. | Wait and retry once; if it persists, tell the user it is their Blockfrost plan. |
 | `ENDPOINT_LIMIT_REACHED` | An endpoint other than Blockfrost (Demeter's, or one the user set) refused for its rate limit or plan limit: HTTP 429, or an indexer stream closed for its limit. | Wait and retry once; if it persists, tell the user it is their endpoint's plan, or that they can set another endpoint. Don't retry in a loop. |
 | `ENDPOINT_SHUT_DOWN` | An endpoint set by flag or config was shut down by its operator (the old preprod indexer, mainnet's old Midnight-hosted indexer and node). | `midnight_config_unset({ key: "indexer-ws" })` (and `node` if set), then retry. |
+| `INDEXER_QUERY_REFUSED` | The indexer answered a query with a GraphQL error: it refused the query as mn asked it (one over a limit of the indexer's, or one it doesn't take). The message quotes the indexer's words. | Don't retry it unchanged: the same query is refused again. If the indexer's words name a limit, mn should be splitting the query to fit it: tell the user it is a bug in mn, with the message. |
 | `MAINNET_REFUSED` | The command is refused on mainnet before anything runs: an airdrop (mainnet has no faucet), a test suite (it deploys throwaway contracts), or mn grant (its account build has been tested on a local network only). | Tell the user why (the message says) and don't retry on mainnet; offer undeployed instead (for mn grant, the only network it runs on), or a test network for the others. |
 | `MIXED_SDK_LAYOUT` | mn's packages were installed without the engine's shrinkwrap (bun's installer): the engine's SDK tree isn't the one it was tested with. | Ask the user to install mn with npm. |
 | `NO_STATE_ROOT` | The host gave mn no place to keep its state (a program's `createHost` without paths). | Give the host its paths (`createHost({ paths })`). |
@@ -219,7 +220,7 @@ A tool's description ends with the codes it can fail with: its own, and sets of 
 | sync | `NETWORK_ERROR`, `SYNC_TIMEOUT`, `STALE_CACHE`, `WALLET_BEHIND_FORK` |
 | paying | `TX_REJECTED`, `STALE_UTXO`, `INVALID_DUST_PROOF`, `FEE_TOO_LOW`, `FEE_REPRICED`, `DUST_DOUBLE_SPENT`, `TX_INVALIDATED`, `TX_OUTCOME_UNKNOWN`, `TX_EXPIRED`, `PROOF_TIMEOUT`, `PROOF_FAILURE`, `NOT_A_PROOF_SERVER`, `DUST_REQUIRED`, `DUST_GENERATING`, `INSUFFICIENT_BALANCE`, `OFFER_COINS_IN_USE`, `OFFER_RECORD_UNREADABLE` |
 | offers | `NOT_AN_OFFER`, `TERMS_MISMATCH` |
-| chain | `UNSUPPORTED_LEDGER`, `LOCAL_STACK_UNREACHABLE` |
+| chain | `UNSUPPORTED_LEDGER`, `LOCAL_STACK_UNREACHABLE`, `INDEXER_QUERY_REFUSED` |
 | contract | `CONTRACT_NOT_COMPILED`, `CONTRACT_INFO_INVALID`, `NO_NODE_RUNTIME`, `CONTRACT_STATE_BUSY`, `CONTRACT_STATE_UNREADABLE`, `CONTRACT_ASSERTION_FAILED`, `CONTRACT_CALL_NOT_WELL_FORMED` |
 | account | `NO_ACCOUNT`, `ACCOUNT_KEYS_UNAVAILABLE` |
 

@@ -137,7 +137,7 @@ export const walletDefinition: CommandDefinition = {
   intro: { brief: 'Manage named wallets', order: 1 },
   needsWalletSdk: false,
   shell: { protectors: true },
-  errors: { codes: [RESOLVES_NETWORK, OPENS_WALLET, LOADS_ENGINE, 'NETWORK_ERROR'] },
+  errors: { codes: [RESOLVES_NETWORK, OPENS_WALLET, LOADS_ENGINE, 'NETWORK_ERROR', 'INDEXER_QUERY_REFUSED'] },
   load: () => import('./wallet.ts'),
   mcp: {
     tools: [

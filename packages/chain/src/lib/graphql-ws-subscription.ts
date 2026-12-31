@@ -18,13 +18,19 @@
 //   - it closes abnormally before any event, no ack in ackTimeoutMs, or no event
 //     in firstEventTimeoutMs                         → reject (NetworkError, retried by callers)
 //   - the soft timeout ceiling elapses               → resolve, partial=true  (resume next call)
-//   - subscription/GraphQL error                     → reject (IndexerQueryError)
+//   - subscription/GraphQL error                     → reject (IndexerQueryRefusedError)
 //   - socket error, or abort                         → reject
 // `partial=true` means "state is valid but not caught up — persist and resume".
 
 import WebSocket from 'ws';
-import { IndexerQueryError } from './indexer-graphql.ts';
+import { IndexerQueryRefusedError } from './indexer-graphql.ts';
 import { CancelledError, NetworkError, assertEndpointUsable, endpointRefusalFromWsClose, endpointRefusalFromWsError, redactProjectId } from '@kuiralabs/midnight-cli-core';
+
+/** The messages of a graphql-ws error payload (an array of GraphQL errors), or the payload itself, cut to 300 characters, when it has none. */
+function graphqlErrorWords(payload: unknown): string {
+  const messages = Array.isArray(payload) ? payload.map((e) => (e as { message?: unknown })?.message).filter((m): m is string => typeof m === 'string' && m !== '') : [];
+  return messages.length > 0 ? messages.join('; ') : String(JSON.stringify(payload)).slice(0, 300);
+}
 
 /** How long the indexer has to acknowledge a connection: one holding back new streams past its limit accepts the socket and never acks. */
 export const ACK_TIMEOUT_MS = 15_000;
@@ -183,7 +189,7 @@ export function subscribeGraphqlWs<TResult>(
       }
 
       if (msg.type === 'error') {
-        finishErr(new IndexerQueryError(`GraphQL subscription error: ${JSON.stringify(msg.payload)?.slice(0, 300)}`));
+        finishErr(new IndexerQueryRefusedError(graphqlErrorWords(msg.payload)));
         return;
       }
 
@@ -196,7 +202,7 @@ export function subscribeGraphqlWs<TResult>(
       if (msg.type !== 'next') return;
 
       if (msg.payload?.errors) {
-        finishErr(new IndexerQueryError(`GraphQL error: ${msg.payload.errors[0]?.message || 'unknown'}`));
+        finishErr(new IndexerQueryRefusedError(graphqlErrorWords(msg.payload.errors)));
         return;
       }
 
