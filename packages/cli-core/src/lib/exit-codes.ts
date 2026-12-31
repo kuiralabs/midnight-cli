@@ -28,6 +28,8 @@ export const ERROR_CODES = {
   TX_OUTCOME_UNKNOWN: 'TX_OUTCOME_UNKNOWN',
   /** The node didn't settle a submission and its time to live passed without it on chain: nothing was spent. Recovery: build and send it again. */
   TX_EXPIRED: 'TX_EXPIRED',
+  /** The node refused the message carrying a transaction as too large: nothing was submitted. Recovery: split it into smaller transactions, or use a node without that limit. */
+  TX_TOO_LARGE: 'TX_TOO_LARGE',
   STALE_UTXO: 'STALE_UTXO',
   /** Local wallet cache disagrees with chain state (e.g. localnet reset, remote testnet re-index). Recovery: `mn cache clear --wallet <name>` then retry. */
   STALE_CACHE: 'STALE_CACHE',

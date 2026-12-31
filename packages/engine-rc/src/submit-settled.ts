@@ -6,11 +6,16 @@
 // coins, and pay twice if the first lands. So mn waits for the transaction
 // until it is on chain or its time to live has passed, when it can no longer
 // land.
+//
+// A node that refuses the message carrying the submit as too large (a hosted
+// node's WebSocket closing with 1009) never read the transaction: the SDK
+// can't tell that from a dropped connection, but mn can, so that one fails at
+// once as TransactionTooLargeError, its bookings released.
 
 import { classifySubmissionFailure } from '@midnightntwrk/wallet-sdk/capabilities/submission';
 import * as ledger from '@midnightntwrk/ledger-v9';
-import { CancelledError, sleep, TransactionExpiredError, TransactionOutcomeUnknownError, TransactionRefusedError } from '@kuiralabs/midnight-cli-core';
-import { nodeRefusalOf, submitWithin } from '@kuiralabs/midnight-cli-core/engine';
+import { CancelledError, sleep, TransactionExpiredError, TransactionOutcomeUnknownError, TransactionRefusedError, TransactionTooLargeError } from '@kuiralabs/midnight-cli-core';
+import { nodeRefusalOf, oversizedSubmissionOf, submitWithin } from '@kuiralabs/midnight-cli-core/engine';
 import { fetchTransactionStatus, type TransactionStatus } from '@kuiralabs/midnight-chain';
 
 /** How long past a transaction's time to live mn still looks for it: a block made just before then reaches the indexer once it is final. */
@@ -108,9 +113,22 @@ export async function settleUnsettledSubmission(rejection: unknown, options: Set
 }
 
 /**
+ * About how many bytes the JSON-RPC message that submits a transaction of
+ * `txBytes` bytes takes: the transaction as hex inside the extrinsic that
+ * carries it, and the request around it.
+ */
+export function submitMessageBytes(txBytes: number): number {
+  const SUBMIT_REQUEST_BYTES = 100;
+  const EXTRINSIC_HEADER_BYTES = 10;
+  return 2 * (txBytes + EXTRINSIC_HEADER_BYTES) + SUBMIT_REQUEST_BYTES;
+}
+
+/**
  * Submit `tx` through the facade, bounded as submitWithin bounds it, and see a
  * submission the node answered without settling through to its outcome
- * (settleUnsettledSubmission). Any other failure is thrown as it is.
+ * (settleUnsettledSubmission). A submit whose message the node refused as too
+ * large is a TransactionTooLargeError, what it booked released. Any other
+ * failure is thrown as it is.
  */
 export async function submitSettled<T extends { serialize(): Uint8Array }>(
   submit: (tx: T) => Promise<unknown>,
@@ -121,6 +139,12 @@ export async function submitSettled<T extends { serialize(): Uint8Array }>(
   try {
     return String(await submitWithin(submit(tx), { txId: endpoints.txId, node: endpoints.node, signal: options.signal }));
   } catch (err) {
+    const tooLarge = oversizedSubmissionOf(err);
+    if (tooLarge !== undefined) {
+      try { await endpoints.release?.(); } catch { /* best-effort: at its time to live the wallets' own sweeps release it too */ }
+      const txBytes = tx.serialize().length;
+      throw new TransactionTooLargeError(tooLarge, txBytes, submitMessageBytes(txBytes), { cause: err });
+    }
     if (!isUnsettledSubmission(err)) throw err;
     return await settleUnsettledSubmission(err, {
       txId: endpoints.txId, ttl: transactionTtlOf(tx), indexer: endpoints.indexer, signal: options.signal, onWaiting: options.onWaiting, release: endpoints.release,

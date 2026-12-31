@@ -25,6 +25,7 @@ import {
   TransactionInvalidatedError,
   TransactionOutcomeUnknownError,
   TransactionRefusedError,
+  TransactionTooLargeError,
   transactionAcrossForkMessage,
   WalletBehindForkError,
   type RefusalCode,
@@ -44,9 +45,9 @@ import { carriesOwnCode, isTransportFailure } from './transport-failure.ts';
  * polkadot-js. So we match on the submission error message pattern
  * plus any "138" in the cause chain as a fallback.
  */
-/** mn's outcome of a submission the node didn't settle: one waited for until it couldn't land (TX_EXPIRED), or one that may still land (TX_OUTCOME_UNKNOWN). Their causes carry the node's answer, which is not what they are reported as. */
+/** mn's outcome of a submission the node didn't settle: one waited for until it couldn't land (TX_EXPIRED), or one that may still land (TX_OUTCOME_UNKNOWN); or of one whose message the node refused as too large (TX_TOO_LARGE). Their causes carry the node's answer, which is not what they are reported as. */
 function isSettledSubmission(err: unknown): boolean {
-  return err instanceof TransactionOutcomeUnknownError || err instanceof TransactionExpiredError;
+  return err instanceof TransactionOutcomeUnknownError || err instanceof TransactionExpiredError || err instanceof TransactionTooLargeError;
 }
 
 export function isTransactionRejectedError(err: any): boolean {
@@ -230,6 +231,41 @@ export function nodeRefusalOf(err: unknown): string | undefined {
     current = next(e);
   }
   return found && said.length > 0 ? said.join(': ') : undefined;
+}
+
+/** polkadot-js's words for a request whose WebSocket closed under it: "disconnected from <endpoint>: <close code>:: <reason>". */
+const SOCKET_CLOSED_WORDS = /^disconnected from \S+: (\d+):: ?(.*)$/m;
+/** The WebSocket close code for a message too big for the side that received it (RFC 6455, section 7.4.1). */
+const MESSAGE_TOO_BIG = 1009;
+/** The JSON-RPC error code the node's RPC server (jsonrpsee) answers a request over its size limit with ("Request is too big"). */
+const OVERSIZED_REQUEST = -32007;
+
+/**
+ * What the node said when it refused the message carrying a submission as too
+ * large: its WebSocket closed with 1009 in answer to the submit, or its RPC
+ * answered the submit with "request is too big". Read from the wallet SDK's
+ * SubmissionError wherever it is among the error's causes (a FiberFailure's
+ * included), so only the submit's own failure counts. Undefined for any other
+ * error. The node never read such a transaction: it can't land.
+ */
+export function oversizedSubmissionOf(err: unknown): string | undefined {
+  const seen = new Set<unknown>();
+  let current: unknown = err;
+  let found = false;
+  while (current !== null && typeof current === 'object' && !seen.has(current)) {
+    seen.add(current);
+    const e = current as Record<PropertyKey, unknown>;
+    if (e._tag === 'SubmissionError') found = true;
+    if (found) {
+      const message = typeof e.message === 'string' ? e.message : '';
+      const closed = SOCKET_CLOSED_WORDS.exec(message);
+      if (closed !== null && Number(closed[1]) === MESSAGE_TOO_BIG) return `its connection closed with code ${MESSAGE_TOO_BIG}, ${closed[2]!.trim() || 'message too big'}`;
+      if (e.code === OVERSIZED_REQUEST) return `its RPC answered ${message.trim() || 'request is too big'}`;
+    }
+    const failure = e[FIBER_FAILURE_CAUSE] as { _tag?: string; error?: unknown; defect?: unknown } | undefined;
+    current = failure?._tag === 'Fail' ? failure.error : failure?._tag === 'Die' ? failure.defect : e.cause ?? aggregatedOf(e)[0];
+  }
+  return undefined;
 }
 
 /** The `_tag` of the SDK's refusal of a transaction built on the other side of a protocol boundary than the wallet acts on. */

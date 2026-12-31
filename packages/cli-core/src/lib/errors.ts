@@ -333,6 +333,37 @@ export class TransactionExpiredError extends Error {
   }
 }
 
+/**
+ * The node refused the message that carried a transaction as too large (its
+ * WebSocket closed with 1009, or its RPC answered "request is too big"), so it
+ * never read the transaction: nothing was submitted, and it can't land.
+ * Hosted nodes cap a message (Demeter's at 512 KiB), and the transaction
+ * travels as hex, so the message is about twice the transaction's size.
+ */
+export class TransactionTooLargeError extends Error {
+  readonly code = 'TX_TOO_LARGE';
+  /** The transaction's size in bytes. */
+  readonly txBytes: number;
+  /** About how large the message that carried it was, in bytes. */
+  readonly messageBytes: number;
+  /** What the node said. */
+  readonly reason: string;
+
+  constructor(reason: string, txBytes: number, messageBytes: number, options?: { cause?: unknown }) {
+    super(
+      `The node refused the message carrying the transaction as too large (${reason}): the transaction is ${txBytes.toLocaleString('en-US')} bytes, `
+      + `sent as hex in a message of about ${messageBytes.toLocaleString('en-US')} bytes. Nothing was submitted, and it can't land.\n`
+      + 'Split it into smaller transactions (fewer recipients or fewer coins in each), or use a node without that limit (--node, or: midnight config set node <url>).',
+      options,
+    );
+    this.name = 'TransactionTooLargeError';
+    this.txBytes = txBytes;
+    this.messageBytes = messageBytes;
+    this.reason = reason;
+    Object.setPrototypeOf(this, TransactionTooLargeError.prototype);
+  }
+}
+
 /** Not enough NIGHT for the amount asked for: raised by the engines with the message the command gives them. */
 export class InsufficientBalanceError extends Error {
   readonly code = 'INSUFFICIENT_BALANCE';
