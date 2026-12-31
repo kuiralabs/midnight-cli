@@ -15,6 +15,7 @@ All notable changes to midnight-wallet-cli will be documented in this file.
 
 ### Fixed
 
+- **`mn contract call` run from source (tsx) or under bun runs again.** It failed with `__name is not defined`: the private-state wait the call script inlines had named inner functions, which esbuild's keepNames turns into calls to a `__name` helper the script lacks. The published bundle wasn't affected. The test that guards against it now checks every function inlined into a script, not a hand-picked list.
 - **An indexer that stops serving a stream is reported, never waited on in silence or taken for caught up.** Found on Demeter's preprod indexer, which closes a subscription after a few hundred events (WebSocket close 1008, "rate limit exceeded"): `mn balance` showed the same shielded event for minutes and `mn dust register` sat at "0 read" until its 10-minute ceiling, with no error.
   - A close for the server's limit (1008 or 1013 naming a limit, or 4429), and an HTTP 429 from an endpoint other than Blockfrost, now fail with `ENDPOINT_LIMIT_REACHED` naming the host, instead of being retried as a dropped connection. Blockfrost's keep `BLOCKFROST_LIMIT_REACHED`.
   - A stream that closes abnormally before any event, or a connection the indexer takes and never acknowledges within 15 s, fails as a `NETWORK_ERROR` (retried like any dropped connection), never ends as an empty, caught-up stream.

@@ -18,7 +18,7 @@ import { WITNESS_FILE_CANDIDATES } from './witness-discovery.ts';
 import { coerceArg } from './arg-coerce.ts';
 import { resolvePrivateStateSecretKey } from './private-state-secret.ts';
 import { openPrivateStateStore } from './private-state-store.ts';
-import { CONTRACT_STATE_BUSY, ContractStateBusyError, PRIVATE_STATE_BUSY_WAIT_MS, SCRIPT_NOTICE_MARKER, acquireContractCallLock, holderCommandOf, privateStateBusyText, privateStateNameOf, processIsAlive, waitForPrivateState } from './private-state-lock.ts';
+import { CONTRACT_STATE_BUSY, ContractStateBusyError, PRIVATE_STATE_BUSY_WAIT_MS, SCRIPT_NOTICE_MARKER, acquireContractCallLock, holderCommandOf, privateStateBusyText, privateStateNameOf, processIsAlive, retryingWhileLocked, retryWhileLocked, waitForPrivateState } from './private-state-lock.ts';
 import { callStateDir, deployStateDir, dropEmptyDeployState, keepDeployState, moveDappStore } from './private-state.ts';
 import { CONTRACT_ARGS_FILE_ENV, contractArgsDir, processRuns, readContractArgsFile, removeContractArgsFile, writeContractArgsFile } from './contract-args-file.ts';
 import { HELD_COINS_KEY, heldCoinArgumentsOf, type HeldCoin } from './held-coins.ts';
@@ -421,7 +421,7 @@ const PRIVATE_STATE_SECRET_FN = `\nconst resolvePrivateStateSecretKey = (${resol
 const PRIVATE_STATE_STORE_FN = `\nconst openPrivateStateStore = (${openPrivateStateStore.toString()});\n`;
 
 // waitForPrivateState serialized for the generated script, the same way.
-const PRIVATE_STATE_WAIT_FN = `\nconst waitForPrivateState = (${waitForPrivateState.toString()});\nconst privateStateBusyText = (${privateStateBusyText.toString()});\n`;
+const PRIVATE_STATE_WAIT_FN = `\nconst waitForPrivateState = (${waitForPrivateState.toString()});\nconst retryingWhileLocked = (${retryingWhileLocked.toString()});\nconst retryWhileLocked = (${retryWhileLocked.toString()});\nconst privateStateBusyText = (${privateStateBusyText.toString()});\n`;
 
 /** Marks the line a generated script reports its failure on, so mn can tell it from progress and warnings. */
 export const SCRIPT_ERROR_MARKER = '__MN_ERROR__';
