@@ -23,5 +23,5 @@ export { explainProofFailure } from './lib/proof-failure.ts';
 export { waitForProofServerReady } from './lib/proof-server-ready.ts';
 export { type Receipt, RECEIPT_WAIT_MS, receiptJson, receiptOf } from './lib/tx-receipt.ts';
 export { fetchPartialSuccessSegments, type SegmentResult } from './lib/tx-segments.ts';
-export { fetchTransactionStatus, fetchTransactionStatusFrom, transactionStatus, type TransactionStatus, type TxStatusSource } from './lib/tx-status.ts';
+export { fetchTransactionStatus, fetchTransactionStatusFrom, statusSourceName, transactionStatus, type TransactionStatus, type TxStatusSource } from './lib/tx-status.ts';
 export { fetchUmbraContractState, fetchUmbraProtocolVersion, isUmbraContractDeployed, UMBRA_ROUTES } from './lib/umbra-reads.ts';

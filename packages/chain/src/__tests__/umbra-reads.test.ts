@@ -170,6 +170,15 @@ describe('a network with UmbraDB reads from it', () => {
     expect(receipt.listed && receipt.transaction.feeSpecks).toBe(undefined);
   });
 
+  it('names UmbraDB in a receipt missing because it has not listed the transaction, or did not answer', async () => {
+    await serve(() => ({ body: UMBRA_NO_TRANSACTION }));
+    const source = { indexer: await closedPortUrl('http'), umbra: umbra!.url };
+    expect(await receiptOf(source, UMBRA_TRANSFER_IDENTIFIER, undefined, 1_000)).toEqual({ listed: false, reason: 'UmbraDB has not listed it after 1 s' });
+    await umbra!.close();
+    await serve(() => ({ status: 500, body: { error: { code: 'internal', message: 'down' } } }));
+    expect(await receiptOf({ ...source, umbra: umbra!.url }, UMBRA_TRANSFER_IDENTIFIER, undefined, 1_000)).toMatchObject({ listed: false, reason: expect.stringMatching(/^UmbraDB did not answer: /) });
+  });
+
   it('reads an unshielded balance from UmbraDB, never the indexer\'s subscription', async () => {
     await serve(() => ({ body: UMBRA_OUTPUTS }));
     const summary = await fetchUnshieldedBalance({ indexerWS: await closedPortUrl('ws'), umbra: umbra!.url }, UMBRA_ADDRESS);

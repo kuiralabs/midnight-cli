@@ -22,6 +22,11 @@ export interface TxStatusSource {
   readonly umbra?: string;
 }
 
+/** What answers for `source`, as a message names it: UmbraDB, or the indexer. */
+export function statusSourceName(source: TxStatusSource): string {
+  return source.umbra === undefined ? 'the indexer' : 'UmbraDB';
+}
+
 /** How a transaction was looked up: by its hash or by one of its identifiers. */
 export type TxReference = { hash: string } | { identifier: string };
 
@@ -150,7 +155,7 @@ export async function transactionStatus(options: TransactionStatusOptions): Prom
   const { source, ref, wait = false, timeoutMs = TX_STATUS_WAIT_MS, signal } = options;
   throwIfCancelled(signal);
   const steps = progressSteps(options.onProgress);
-  const asked = source.umbra === undefined ? 'the indexer' : 'UmbraDB';
+  const asked = statusSourceName(source);
   steps.start(wait ? `Waiting for ${asked} to list it...` : `Asking ${asked}...`);
   const status = wait
     ? await waitForTransactionStatus(source, ref, timeoutMs, signal)

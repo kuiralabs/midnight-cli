@@ -3,7 +3,7 @@
 // restores from instead of syncing it cold.
 
 import { type Host, throwIfCancelled, type NetworkName, networkTargetOf, progressSteps, withCallSdkWarnings, type DustExportResult, eventsReadLine, type DustReadiness, dustReadiness } from '@kuiralabs/midnight-cli-core';
-import { assertEndpointsReachable, assertNetworkReady, endpointsOf, fetchUnshieldedBalance, explainProofFailure, type Receipt, RECEIPT_WAIT_MS, receiptOf } from '@kuiralabs/midnight-chain';
+import { assertEndpointsReachable, assertNetworkReady, endpointsOf, fetchUnshieldedBalance, explainProofFailure, type Receipt, RECEIPT_WAIT_MS, receiptOf, statusSourceName } from '@kuiralabs/midnight-chain';
 import { seedOf, type WalletSource } from '../seed-resolver.ts';
 import { networkChoiceOf, unshieldedAddressOf, type WalletCallOptions, type WalletOpened } from './wallet-call.ts';
 
@@ -154,7 +154,7 @@ export async function registerDust(host: Host, source: WalletSource, options: Re
   })).catch(async (err: unknown) => { throw await explainProofFailure(err, networkConfig.proofServer, signal); });
   let receipt: Receipt | undefined;
   if (result.txHash && receiptWaitMs > 0) {
-    steps.update('Waiting for the indexer to list it...');
+    steps.update(`Waiting for ${statusSourceName(networkConfig)} to list it...`);
     receipt = await receiptOf(networkConfig, result.txHash, signal, receiptWaitMs);
   }
   steps.done(result.alreadyAvailable ? 'Dust already available' : 'Dust registration complete');

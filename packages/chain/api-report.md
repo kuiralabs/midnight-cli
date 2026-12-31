@@ -99,6 +99,7 @@ export interface SegmentResult {
 }
 export declare function fetchTransactionStatus(indexerHttpUrl: string, ref: TxReference, signal?: AbortSignal): Promise<TransactionStatus>;
 export declare function fetchTransactionStatusFrom(source: TxStatusSource, ref: TxReference, signal?: AbortSignal): Promise<TransactionStatus>;
+export declare function statusSourceName(source: TxStatusSource): string;
 export declare function transactionStatus(options: TransactionStatusOptions): Promise<TransactionStatus>;
 export type TransactionStatus = FinalTransaction | UnknownTransaction;
 export interface TxStatusSource {
