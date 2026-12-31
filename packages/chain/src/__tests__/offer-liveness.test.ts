@@ -5,7 +5,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocketServer } from 'ws';
-import { spendsOf, LivenessUnknownError } from '../lib/offer-liveness.ts';
+import { MAX_NULLIFIER_PREFIXES_PER_QUERY, spendsOf, LivenessUnknownError } from '../lib/offer-liveness.ts';
 import { startLocalIndexer, type LocalIndexer } from '../../../../test-support/local-indexer.ts';
 
 const N1 = 'aa'.repeat(32);
@@ -52,6 +52,37 @@ describe('spendsOf', () => {
     const ws = await subscriptions([{ nullifier: 'bb'.repeat(31) + 'cc', transactionHash: 'ef'.repeat(32), blockHeight: 10 }, taken]);
 
     expect(await spendsOf({ indexer: http.url, indexerWS: ws.url }, [N1, N2])).toEqual([taken]);
+  });
+
+  it('asks about an offer of 24 coins in batches the indexer takes, and finds a spend in any of them', async () => {
+    // As the indexer does: a subscription naming more than ten prefixes fails with this GraphQL error (indexer-api shielded_nullifier_transactions.rs).
+    http = await startLocalIndexer(() => JSON.stringify({ data: { block: { height: 700 } } }));
+    const nullifiers = Array.from({ length: 24 }, (_, i) => i.toString(16).padStart(2, '0').repeat(32));
+    const taken = { nullifier: nullifiers[23]!, transactionHash: 'cd'.repeat(32), blockHeight: 650 };
+    const asked: string[][] = [];
+    const wss = new WebSocketServer({ host: '127.0.0.1', port: 0 });
+    servers.push(wss);
+    wss.on('connection', (ws) => ws.on('message', (raw) => {
+      const msg = JSON.parse(raw.toString());
+      if (msg.type === 'connection_init') ws.send(JSON.stringify({ type: 'connection_ack' }));
+      else if (msg.type === 'subscribe') {
+        const prefixes = msg.payload.variables.prefixes as string[];
+        asked.push(prefixes);
+        if (prefixes.length > 10) {
+          ws.send(JSON.stringify({ id: msg.id, type: 'next', payload: { data: null, errors: [{ message: 'maximum of ten nullifier prefixes allowed' }] } }));
+          return;
+        }
+        if (prefixes.includes(taken.nullifier)) ws.send(JSON.stringify({ id: msg.id, type: 'next', payload: { data: { shieldedNullifierTransactions: taken } } }));
+        ws.send(JSON.stringify({ id: msg.id, type: 'complete' }));
+      }
+    }));
+    await new Promise<void>((resolve) => wss.on('listening', () => resolve()));
+    const addr = wss.address();
+
+    expect(await spendsOf({ indexer: http.url, indexerWS: `ws://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}` }, nullifiers)).toEqual([taken]);
+    expect(MAX_NULLIFIER_PREFIXES_PER_QUERY).toBe(10);
+    expect(asked.map((batch) => batch.length)).toEqual([10, 10, 4]);
+    expect(asked.flat()).toEqual(nullifiers);
   });
 
   it('says it can\'t tell when the indexer has no blocks yet', async () => {

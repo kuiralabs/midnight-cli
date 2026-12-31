@@ -84,7 +84,7 @@ export const txDefinition: CommandDefinition = {
   intro: { brief: 'What became of a transaction', order: 12.6 },
   needsWalletSdk: false,
   shell: {},
-  errors: { codes: [RESOLVES_NETWORK, 'NETWORK_ERROR', 'SYNC_TIMEOUT'] },
+  errors: { codes: [RESOLVES_NETWORK, 'NETWORK_ERROR', 'INDEXER_QUERY_REFUSED', 'SYNC_TIMEOUT'] },
   load: () => import('./tx.ts'),
   mcp: {
     tools: [

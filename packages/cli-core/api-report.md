@@ -753,6 +753,7 @@ export declare const ERROR_CODES: {
     readonly BLOCKFROST_PROJECT_ID_REJECTED: "BLOCKFROST_PROJECT_ID_REJECTED";
     readonly BLOCKFROST_LIMIT_REACHED: "BLOCKFROST_LIMIT_REACHED";
     readonly ENDPOINT_LIMIT_REACHED: "ENDPOINT_LIMIT_REACHED";
+    readonly INDEXER_QUERY_REFUSED: "INDEXER_QUERY_REFUSED";
     readonly ENDPOINT_SHUT_DOWN: "ENDPOINT_SHUT_DOWN";
     readonly MIXED_SDK_LAYOUT: "MIXED_SDK_LAYOUT";
     readonly NOT_AN_OFFER: "NOT_AN_OFFER";
@@ -1607,8 +1608,9 @@ export declare const SYNC_TIMEOUT_MS = 300000;
 export declare const TOKEN_MULTIPLIER = 1000000;
 export declare const TX_TTL_MINUTES = 10;
 export interface CoinPicking<C extends PickableCoin> {
-    pick(coins: readonly C[], tokenType: string, amountNeeded: bigint): C | undefined;
+    pick(coins: readonly C[], tokenType: string, imbalance: bigint): C | undefined;
     cancelling<T>(offers: readonly OpenOffer[], work: () => Promise<T>): Promise<T>;
+    offering<T>(gives: ReadonlyMap<string, bigint>, work: () => Promise<T>): Promise<T>;
 }
 export type CoinRule = {
     readonly kind: 'avoid';
@@ -1622,7 +1624,7 @@ export interface PickableCoin {
     readonly type: string;
     readonly value: bigint;
 }
-export declare function pickCoin<C extends PickableCoin>(coins: readonly C[], tokenType: string, amountNeeded: bigint, nullifierOf: (coin: C) => string, rule: CoinRule): C | undefined;
+export declare function pickCoin<C extends PickableCoin>(coins: readonly C[], tokenType: string, need: bigint, nullifierOf: (coin: C) => string, rule: CoinRule): C | undefined;
 export declare function chooseDustCoins<TToken>(coins: readonly DustInput<TToken>[], owed: bigint, combine: (owed: bigint) => DustInput<TToken>[] | undefined): DustInput<TToken>[] | undefined;
 export interface DustInput<TToken> {
     token: TToken;

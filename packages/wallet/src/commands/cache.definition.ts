@@ -45,7 +45,7 @@ export const cacheDefinition: CommandDefinition = {
   intro: { brief: 'Manage wallet cache', order: 14 },
   needsWalletSdk: false,
   shell: {},
-  errors: { codes: [RESOLVES_NETWORK, OPENS_WALLET, LOADS_ENGINE, 'NETWORK_ERROR'] },
+  errors: { codes: [RESOLVES_NETWORK, OPENS_WALLET, LOADS_ENGINE, 'NETWORK_ERROR', 'INDEXER_QUERY_REFUSED'] },
   load: () => import('./cache.ts'),
   mcp: {
     tools: [

@@ -19,9 +19,9 @@ export function coinPickingSurvivesCollection(engine: string, source: string): v
         const before = shieldedNullifier(seed, held);
         const offer = { id: 'f8'.repeat(32), nullifiers: [before], terms: {}, madeAt: new Date(0), expiresAt: new Date(0) };
         const picking = shieldedCoinPicking(seed, () => [offer]);
-        const first = picking.pick([held, free], held.type, 10n).nonce;
+        const first = picking.pick([held, free], held.type, -10n).nonce;
         for (let i = 0; i < 5; i++) { globalThis.gc(); await new Promise((r) => setTimeout(r, 20)); }
-        const second = picking.pick([held, free], held.type, 10n).nonce;
+        const second = picking.pick([held, free], held.type, -10n).nonce;
         console.log(JSON.stringify({ same: shieldedNullifier(seed, held) === before, first, second }));
       `;
       const run = spawnSync(process.execPath, ['--expose-gc', '--conditions=midnight-cli-source', '--import', 'tsx', '--input-type=module', '-e', script], { encoding: 'utf8' });

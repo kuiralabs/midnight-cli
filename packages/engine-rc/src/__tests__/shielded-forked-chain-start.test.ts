@@ -22,7 +22,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as rx from 'rxjs';
 import * as ledger from '@midnightntwrk/ledger-v9';
-import { settingsFromEnvironment, WalletBehindForkError, type NetworkConfig } from '@kuiralabs/midnight-cli-core';
+import { settingsFromEnvironment, type NetworkConfig } from '@kuiralabs/midnight-cli-core';
 import { bindCachesToIndexer, saveWalletCache } from '@kuiralabs/midnight-cli-core/engine';
 import { buildFacade, stopFacade, type FacadeBundle } from '../facade.ts';
 import { WalletDataRepository } from '../wallet-data-repository.ts';
@@ -242,16 +242,14 @@ describe('a failed shielded read on a forked chain', () => {
   // An indexer that serves no event stream: the shielded read (and the Dust one) fail.
   beforeAll(async () => { ({ network } = await chain(PREPROD_GENESIS, {}, 'PreProd')); });
 
-  it('is kept by primedFacade, and the fork check names it as the reason and the cause', async () => {
+  it('is kept by primedFacade, and the fork check fails with it: the indexer refusing the query is what to fix', async () => {
     const repo = repository();
     const bundle = await repo.primedFacade(SEED, network, { root, notice: () => {} });
     try {
       const failure = bundle.primeReport?.shielded?.failure;
-      expect(failure).toBeInstanceOf(Error);
+      expect(failure).toMatchObject({ code: 'INDEXER_QUERY_REFUSED' });
       const err = await repo.awaitPastFork(bundle, { timeoutMs: 1_100 }).catch((e: unknown) => e) as Error;
-      expect(err).toBeInstanceOf(WalletBehindForkError);
-      expect(err.cause).toBe(failure);
-      expect(err.message).toContain(`the shielded wallet is at protocol version 22000 (reading its shielded history first failed: ${failure!.message})`);
+      expect(err).toBe(failure);
     } finally {
       await stopFacade(bundle);
     }

@@ -115,6 +115,13 @@ export declare const chainCodes: readonly [
         readonly recovery: "Ask the user to start their stack or fix the configured node / indexer-ws / proof-server endpoints.";
     },
     {
+        readonly code: "INDEXER_QUERY_REFUSED";
+        readonly exitCode: 4;
+        readonly order: 272;
+        readonly summary: "The indexer answered a query with a GraphQL error: it refused the query as mn asked it (one over a limit of the indexer's, or one it doesn't take). The message quotes the indexer's words.";
+        readonly recovery: "Don't retry it unchanged: the same query is refused again. If the indexer's words name a limit, mn should be splitting the query to fit it: tell the user it is a bug in mn, with the message.";
+    },
+    {
         readonly code: "CHAIN_CLOCK_BEHIND";
         readonly exitCode: 4;
         readonly order: 140;

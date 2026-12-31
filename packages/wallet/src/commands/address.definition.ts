@@ -55,7 +55,7 @@ export const addressDefinition: CommandDefinition = {
   intro: { brief: 'Derive address from a seed or wallet', order: 4 },
   needsWalletSdk: false,
   shell: {},
-  errors: { codes: [RESOLVES_NETWORK, OPENS_WALLET, LOADS_ENGINE, 'NETWORK_ERROR'] },
+  errors: { codes: [RESOLVES_NETWORK, OPENS_WALLET, LOADS_ENGINE, 'NETWORK_ERROR', 'INDEXER_QUERY_REFUSED'] },
   load: () => import('./address.ts'),
   mcp: {
     tools: [

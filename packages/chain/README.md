@@ -37,6 +37,7 @@ Each error carries a `code`, and `classifyError(err, registry)` gives its code a
 | `CHAIN_CLOCK_BEHIND` | 4 | The chain's clock lags this computer's (a local chain after sleep), so Dust estimates don't hold. | Wait for it to catch up, or ask the user to restart the local chain. |
 | `UNSUPPORTED_LEDGER` | 4 | The chain is still on ledger 8; mn supports ledger 9 only. | Don't retry. Every public network runs ledger 9, so it is a local stack on an older ledger: ask the user to restart or upgrade it (`midnight localnet down`, then `midnight localnet up`, starts a ledger-9 one). |
 | `LOCAL_STACK_UNREACHABLE` | 4 | No ledger-9 stack answers at the configured endpoints. | Ask the user to start their stack or fix the configured node / indexer-ws / proof-server endpoints. |
+| `INDEXER_QUERY_REFUSED` | 4 | The indexer answered a query with a GraphQL error: it refused the query as mn asked it (one over a limit of the indexer's, or one it doesn't take). The message quotes the indexer's words. | Don't retry it unchanged: the same query is refused again. If the indexer's words name a limit, mn should be splitting the query to fit it: tell the user it is a bug in mn, with the message. |
 <!-- codes: end -->
 
 ## Mounting its commands

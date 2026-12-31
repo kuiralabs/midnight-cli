@@ -4,10 +4,14 @@
 // closed-early / initial-silence / error / abort) is exercised end-to-end.
 
 import { describe, it, expect, afterEach } from 'vitest';
-import { CancelledError, EndpointLimitError, NetworkError } from '@kuiralabs/midnight-cli-core';
+import { CancelledError, classifyError, EndpointLimitError, EXIT_NETWORK_ERROR, NetworkError } from '@kuiralabs/midnight-cli-core';
+import { coreCodes } from '@kuiralabs/midnight-cli-core/commands';
 import { WebSocketServer, type WebSocket as WsSocket } from 'ws';
 
 import { subscribeGraphqlWs } from '../lib/graphql-ws-subscription.ts';
+import { IndexerQueryError } from '../lib/indexer-graphql.ts';
+import { chainCodes } from '../commands/chain.codes.ts';
+import { codeRegistry } from '../../../../test-support/core-codes.ts';
 
 type ServerScript = (ws: WsSocket) => void;
 
@@ -111,14 +115,25 @@ describe('subscribeGraphqlWs — settle semantics', () => {
     expect(r.partial).toBe(true); // timed out, never idle-finished on an empty stream
   });
 
-  it('subscription error rejects', async () => {
-    const url = await startServer((ws) => ws.send(JSON.stringify({ type: 'error', payload: { m: 'boom' } })));
-    await expect(sub(url).run).rejects.toThrow(/GraphQL subscription error/);
+  it('a subscription error rejects as INDEXER_QUERY_REFUSED, quoting the indexer and saying what to do', async () => {
+    const url = await startServer((ws) => ws.send(JSON.stringify({ id: '1', type: 'error', payload: [{ message: 'maximum of ten nullifier prefixes allowed' }] })));
+    const err = await sub(url).run.catch((e: unknown) => e) as Error;
+    expect(err).toBeInstanceOf(IndexerQueryError);
+    expect(err.message).toBe('The indexer refused the query: "maximum of ten nullifier prefixes allowed". Retrying it unchanged fails the same way. If the indexer names a limit, mn should have split the query to fit it: report this as a bug in mn.');
+    expect(classifyError(err, codeRegistry(coreCodes, chainCodes))).toEqual({ exitCode: EXIT_NETWORK_ERROR, errorCode: 'INDEXER_QUERY_REFUSED' });
   });
 
-  it('GraphQL errors in a next payload reject', async () => {
-    const url = await startServer((ws) => ws.send(JSON.stringify({ id: '1', type: 'next', payload: { errors: [{ message: 'bad' }] } })));
-    await expect(sub(url).run).rejects.toThrow(/GraphQL error: bad/);
+  it('a subscription error with no messages quotes its payload', async () => {
+    const url = await startServer((ws) => ws.send(JSON.stringify({ type: 'error', payload: { m: 'boom' } })));
+    await expect(sub(url).run).rejects.toThrow('The indexer refused the query: "{"m":"boom"}".');
+  });
+
+  it('GraphQL errors in a next payload reject as INDEXER_QUERY_REFUSED, quoting the indexer', async () => {
+    const url = await startServer((ws) => ws.send(JSON.stringify({ id: '1', type: 'next', payload: { errors: [{ message: 'bad' }, { message: 'worse' }] } })));
+    const err = await sub(url).run.catch((e: unknown) => e) as Error;
+    expect(err).toBeInstanceOf(IndexerQueryError);
+    expect(err.message).toContain('The indexer refused the query: "bad; worse".');
+    expect(classifyError(err, codeRegistry(coreCodes, chainCodes))).toEqual({ exitCode: EXIT_NETWORK_ERROR, errorCode: 'INDEXER_QUERY_REFUSED' });
   });
 
   it('abort rejects with CancelledError', async () => {

@@ -61,7 +61,7 @@ export const generateDefinition: CommandDefinition = {
   },
   needsWalletSdk: false,
   shell: { notice: '\n  Note: "midnight generate" is deprecated.\n  Use "midnight wallet generate <name>" instead.\n\n' },
-  errors: { codes: [RESOLVES_NETWORK, OPENS_WALLET, LOADS_ENGINE, 'NETWORK_ERROR'] },
+  errors: { codes: [RESOLVES_NETWORK, OPENS_WALLET, LOADS_ENGINE, 'NETWORK_ERROR', 'INDEXER_QUERY_REFUSED'] },
   load: () => import('./generate.ts'),
   // The MCP server can load generate's handler, but its tool was removed (agents use midnight_wallet_generate).
   mcp: { tools: [] },

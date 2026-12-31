@@ -3,7 +3,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { classifyError, EXIT_NETWORK_ERROR } from '@kuiralabs/midnight-cli-core';
+import { coreCodes } from '@kuiralabs/midnight-cli-core/commands';
 import { IndexerQueryError, queryIndexer } from '../lib/indexer-graphql.ts';
+import { chainCodes } from '../commands/chain.codes.ts';
+import { codeRegistry } from '../../../../test-support/core-codes.ts';
 import { startLocalIndexer, type LocalIndexer } from '../../../../test-support/local-indexer.ts';
 import { closedPort } from '../../../../test-support/closed-port.ts';
 
@@ -32,8 +36,21 @@ describe('queryIndexer', () => {
     expect(indexer.requests).toEqual([{ query: '{ block { height } }' }]);
   });
 
+  it('throws INDEXER_QUERY_REFUSED for GraphQL errors, quoting them joined and saying what to do', async () => {
+    indexer = await startLocalIndexer(() => JSON.stringify({ errors: [{ message: 'bad hash' }, { message: 'bad id' }] }));
+    const err = await queryIndexer(indexer.url, '{ x }', undefined, 5_000).catch((e: unknown) => e) as Error;
+    expect(err).toBeInstanceOf(IndexerQueryError);
+    expect(err.message).toBe('The indexer refused the query: "bad hash; bad id". Retrying it unchanged fails the same way. If the indexer names a limit, mn should have split the query to fit it: report this as a bug in mn.');
+    expect(classifyError(err, codeRegistry(coreCodes, chainCodes))).toEqual({ exitCode: EXIT_NETWORK_ERROR, errorCode: 'INDEXER_QUERY_REFUSED' });
+  });
+
+  it('leaves an answer with no data or no JSON unclassified: not a refusal of the query', async () => {
+    indexer = await startLocalIndexer(() => JSON.stringify({ data: null }));
+    const err = await queryIndexer(indexer.url, '{ x }', undefined, 5_000).catch((e: unknown) => e) as Error;
+    expect(classifyError(err, codeRegistry(coreCodes, chainCodes)).errorCode).toBe('UNKNOWN');
+  });
+
   it.each([
-    ['GraphQL errors, joined', JSON.stringify({ errors: [{ message: 'bad hash' }, { message: 'bad id' }] }), 'bad hash; bad id'],
     ['no data', JSON.stringify({ data: null }), 'the answer has no data'],
     ['a non-JSON body', 'upstream timeout', 'the answer is not JSON'],
   ])('throws IndexerQueryError for %s', async (_case, body, message) => {

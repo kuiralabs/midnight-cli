@@ -4,7 +4,7 @@
 
 import { CancelledError } from '@kuiralabs/midnight-cli-core';
 import { toDust } from '@kuiralabs/midnight-cli-core/ui';
-import { IndexerQueryError } from './indexer-graphql.ts';
+import { IndexerQueryError, IndexerQueryRefusedError } from './indexer-graphql.ts';
 import { type FinalTransaction, type TransactionStatus, parseTxReference, waitForTransactionStatus } from './tx-status.ts';
 
 /** How long a command that submitted waits for the indexer to list its transaction. */
@@ -28,7 +28,7 @@ export async function receiptOf(indexerHttpUrl: string, txId: string, signal?: A
     return { listed: false, reason: `the indexer has not listed it after ${Math.round(waitMs / 1000)} s` };
   } catch (err) {
     if (err instanceof CancelledError) return { listed: false, reason: 'cancelled while waiting for the indexer' };
-    if (err instanceof IndexerQueryError) return { listed: false, reason: `the indexer did not answer: ${err.message}` };
+    if (err instanceof IndexerQueryError) return { listed: false, reason: `the indexer did not answer: ${err instanceof IndexerQueryRefusedError ? err.said : err.message}` };
     throw err;
   }
 }

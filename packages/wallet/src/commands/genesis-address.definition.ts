@@ -27,7 +27,7 @@ export const genesisAddressDefinition: CommandDefinition = {
   intro: { brief: 'Show genesis address', order: 5 },
   needsWalletSdk: false,
   shell: {},
-  errors: { codes: [RESOLVES_NETWORK, LOADS_ENGINE, 'NETWORK_ERROR'] },
+  errors: { codes: [RESOLVES_NETWORK, LOADS_ENGINE, 'NETWORK_ERROR', 'INDEXER_QUERY_REFUSED'] },
   load: () => import('./genesis-address.ts'),
   mcp: {
     tools: [

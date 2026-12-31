@@ -2,8 +2,9 @@
 // builds it (a variant either side of the ledger-9 boundary, the chain asked
 // which side it is on) with mn's coin picker on the ledger-9 side: a spend
 // skips the coins of the wallet's open swap offers, except in their cancel,
-// and takes a coin of the exact amount when there is one. The ledger-8 side
-// keeps the SDK's picker: every network mn writes to is past the boundary.
+// and takes the fewest coins that cover it, a coin of the exact amount when
+// there is one. The ledger-8 side keeps the SDK's picker: every network mn
+// writes to is past the boundary.
 
 import { CustomForkingShieldedWallet, type ShieldedWallet, type ShieldedWalletClass } from '@midnightntwrk/wallet-sdk/shielded';
 import { V1Builder } from '@midnightntwrk/wallet-sdk/shielded/v1';
@@ -52,7 +53,7 @@ export function PickingShieldedWallet(configuration: ShieldedConfiguration, pick
       builder: new V2Builder()
         .withDefaults()
         .withMigration(() => Migration.makeCrossLedgerMigration())
-        .withCoinSelection(() => (coins, tokenType, amountNeeded) => picking.pick(coins, tokenType, amountNeeded)),
+        .withCoinSelection(() => (coins, tokenType, imbalance) => picking.pick(coins, tokenType, imbalance)),
       configuration,
     },
   );
