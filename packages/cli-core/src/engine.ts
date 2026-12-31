@@ -42,7 +42,7 @@ export { createPhaseTracker, type PhaseTracker } from './lib/phase-tracker.ts';
 export { dustCacheDir, getDustCachePath, getShieldedCachePath, nativeCheckpointName } from './lib/reader-cache-files.ts';
 export {
   type DustShortfall, dustShortfallOf, heldCoinRefusalOf, isColdStartRace, isDustRelatedError, isDustShortage,
-  isSdkInsufficientFundsError, markingEngineCodes, nodeRefusalOf, refusalCodeOf, reportingEngineErrors, toEngineError,
+  isSdkInsufficientFundsError, markingEngineCodes, nodeRefusalOf, oversizedSubmissionOf, refusalCodeOf, reportingEngineErrors, toEngineError,
   withDustShortfall, withEngineCode
 } from './lib/sdk-errors.ts';
 export { assertInstalledAsShipped, assertOneSdkCopy, MixedSdkLayoutError, NotInstalledAsShippedError, resolvedPackageFolder, shippedTreeDrift, type TreeDrift } from './lib/sdk-layout.ts';

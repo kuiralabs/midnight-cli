@@ -7,12 +7,12 @@ import { Brand, Effect, Either, Option } from 'effect';
 import { ProtocolVersion, WalletTransaction } from '@midnightntwrk/wallet-sdk';
 import { SubmissionError } from '@midnightntwrk/wallet-sdk/capabilities/submission';
 import { NodeClientError } from '@midnightntwrk/wallet-sdk/node-client/effect';
-import { DustRequiredError, InsufficientBalanceError, NetworkError, ProofFailureError, StaleWalletStateError, SyncTimeoutError, TransactionInvalidatedError, TransactionRefusedError, WalletBehindForkError, walletsBehindForkMessage } from '../lib/errors.ts';
+import { DustRequiredError, InsufficientBalanceError, NetworkError, ProofFailureError, StaleWalletStateError, SyncTimeoutError, TransactionInvalidatedError, TransactionRefusedError, TransactionTooLargeError, WalletBehindForkError, walletsBehindForkMessage } from '../lib/errors.ts';
 import { isDroppedFromPool } from '../lib/fee-margin.ts';
 import { classifyError } from '../lib/exit-codes.ts';
 import { createApiError } from '../lib/connector-api.ts';
 import { isTransportFailure } from '../lib/transport-failure.ts';
-import { dustShortfallOf, isColdStartRace, isDustShortage, mnCodeOf, nodeRefusalOf, refusalCodeOf, toEngineError, withDustShortfall, withEngineCode, withNodeReason } from '../lib/sdk-errors.ts';
+import { dustShortfallOf, isColdStartRace, isDustRelatedError, isDustShortage, mnCodeOf, nodeRefusalOf, oversizedSubmissionOf, refusalCodeOf, toEngineError, withDustShortfall, withEngineCode, withNodeReason } from '../lib/sdk-errors.ts';
 import { ProofTimeoutError } from '../lib/errors.ts';
 import { CORE_CODES } from '../../../../test-support/core-codes.ts';
 import { closedPort } from '../../../../test-support/closed-port.ts';
@@ -197,6 +197,23 @@ describe("the node's reason for refusing a transaction", () => {
     // A refusal with the node's own reason is not one, nor any other failure.
     expect(isDroppedFromPool(await caught(refusal(new NodeClientError.SubmissionError({ message: 'Transaction submission failed', txData: TX_DATA, cause: new Error('1010: Invalid Transaction: Custom error: 196') }))))).toBe(false);
     expect(isDroppedFromPool(new Error('ECONNREFUSED'))).toBe(false);
+  });
+
+  it("reads a submit whose message the node refused as too large (its socket closed with 1009, or its RPC's -32007), and nothing else, not even another close", async () => {
+    const closedUnder = (code: number, reason: string) => refusal(new NodeClientError.SubmissionError({ message: 'Transaction submission failed', txData: TX_DATA, cause: new Error(`disconnected from wss://node.example/: ${code}:: ${reason}`) }));
+    expect(oversizedSubmissionOf(await caught(closedUnder(1009, 'Message too big')))).toBe('its connection closed with code 1009, Message too big');
+    expect(oversizedSubmissionOf(await caught(refusal(new NodeClientError.SubmissionError({ message: 'Transaction submission failed', txData: TX_DATA, cause: Object.assign(new Error('-32007: Request is too big'), { code: -32007 }) }))))).toBe('its RPC answered -32007: Request is too big');
+    expect(oversizedSubmissionOf(await caught(closedUnder(1006, 'Abnormal Closure')))).toBeUndefined();
+    // A 1009 close outside a submission is not the submit's.
+    expect(oversizedSubmissionOf(new Error('disconnected from wss://node.example/: 1009:: Message too big'))).toBeUndefined();
+  });
+
+  it('keeps a TransactionTooLargeError as it is: not a refusal to report in the node\'s words, nor one the Dust path builds again', async () => {
+    const tooLarge = new TransactionTooLargeError('its connection closed with code 1009, Message too big', 265_115, 530_350, { cause: await caught(refusal(new NodeClientError.SubmissionError({ message: 'Transaction submission failed', txData: TX_DATA, cause: new Error('disconnected from wss://node.example/: 1009:: Message too big') }))) });
+    expect(toEngineError(tooLarge)).toBe(tooLarge);
+    expect(withNodeReason(tooLarge)).toBe(tooLarge);
+    expect(isDustRelatedError(tooLarge)).toBe(false);
+    expect(classifyError(tooLarge, CORE_CODES)).toEqual({ exitCode: 6, errorCode: 'TX_TOO_LARGE' });
   });
 
   it('classifies a reason no rule knows as TX_REJECTED, with the reason in the message', async () => {

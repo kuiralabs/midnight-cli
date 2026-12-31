@@ -683,6 +683,15 @@ export declare class TransactionRefusedError extends Error {
         code?: RefusalCode;
     });
 }
+export declare class TransactionTooLargeError extends Error {
+    readonly code = "TX_TOO_LARGE";
+    readonly txBytes: number;
+    readonly messageBytes: number;
+    readonly reason: string;
+    constructor(reason: string, txBytes: number, messageBytes: number, options?: {
+        cause?: unknown;
+    });
+}
 export declare class UsageError extends Error {
     readonly code: string;
     constructor(message: string);
@@ -727,6 +736,7 @@ export declare const ERROR_CODES: {
     readonly TX_REJECTED: "TX_REJECTED";
     readonly TX_OUTCOME_UNKNOWN: "TX_OUTCOME_UNKNOWN";
     readonly TX_EXPIRED: "TX_EXPIRED";
+    readonly TX_TOO_LARGE: "TX_TOO_LARGE";
     readonly STALE_UTXO: "STALE_UTXO";
     readonly STALE_CACHE: "STALE_CACHE";
     readonly PROOF_TIMEOUT: "PROOF_TIMEOUT";
@@ -1477,6 +1487,13 @@ export declare const coreCodes: readonly [
         readonly recovery: "Build the transaction again and send it.";
     },
     {
+        readonly code: "TX_TOO_LARGE";
+        readonly exitCode: 6;
+        readonly order: 122;
+        readonly summary: "The node refused the message carrying the transaction as too large (its WebSocket closed with 1009, or its RPC answered that the request is too big): a hosted node caps a message (Demeter's at 512 KiB), and the transaction travels as hex, about twice its size. The node never read it: nothing was submitted, and it can't land. The message gives the transaction's size and the message's.";
+        readonly recovery: "Don't retry it unchanged. Split it into smaller transactions (fewer recipients, or fewer coins in each), or ask the user to use a node without that limit (`midnight_config_set` node).";
+    },
+    {
         readonly code: "FEE_TOO_LOW";
         readonly exitCode: 6;
         readonly order: 115;
@@ -2040,6 +2057,7 @@ export declare function isDustShortage(err: unknown): boolean;
 export declare function isSdkInsufficientFundsError(err: any): boolean;
 export declare function markingEngineCodes<T extends Record<string, (...args: never[]) => Promise<unknown>>>(handlers: T): T;
 export declare function nodeRefusalOf(err: unknown): string | undefined;
+export declare function oversizedSubmissionOf(err: unknown): string | undefined;
 export declare function refusalCodeOf(reason: string): RefusalCode;
 export declare function reportingEngineErrors<T extends object>(operations: T): T;
 export declare function toEngineError(err: unknown): unknown;

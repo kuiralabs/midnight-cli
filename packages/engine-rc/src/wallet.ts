@@ -5,7 +5,7 @@
 
 import { deriveUnshieldedAddress } from './derive-address.ts';
 import { assertSpendsNoOfferCoin, type DAppConnector, type EngineWallet, type OpenedConnector, type PrepWallet, type ServedWalletSession, type ShieldedTransferParams, reportingEngineErrors, getNetworkId, bindCachesToIndexer, describeIndexerChange, saveWalletCache, DUST_SHORT_WAIT_MS, payWhenDustCovers, proveWithin, MAX_RETRY_ATTEMPTS, PROOF_TIMEOUT_MS, DUST_DOUBLE_SPEND_RETRIES, isDroppedFromPool, isDustDoubleSpendRefusal, isFeeShortRefusal, repriceAfterFeeRefusal, repricingStatus, resetFeeMargin } from '@kuiralabs/midnight-cli-core/engine';
-import { readOpenOffers, InsufficientBalanceError, throwIfCancelled, walletDustLock, walletDustLockFile, DustDoubleSpentError, RERUN_DOUBLE_SPENT_STATUS, RERUN_INVALIDATED_STATUS, TransactionExpiredError, TransactionInvalidatedError, TransactionOutcomeUnknownError, provingLine, sayWhileRunning } from '@kuiralabs/midnight-cli-core';
+import { readOpenOffers, InsufficientBalanceError, throwIfCancelled, walletDustLock, walletDustLockFile, DustDoubleSpentError, RERUN_DOUBLE_SPENT_STATUS, RERUN_INVALIDATED_STATUS, TransactionExpiredError, TransactionInvalidatedError, TransactionOutcomeUnknownError, TransactionTooLargeError, provingLine, sayWhileRunning } from '@kuiralabs/midnight-cli-core';
 import { trackElapsed } from '@kuiralabs/midnight-cli-core/ui';
 import { spentNullifiers } from './offer-reader.ts';
 import * as ledger from '@midnightntwrk/ledger-v9';
@@ -122,8 +122,9 @@ async function shieldedTransfer(repo: WalletDataRepository, params: ShieldedTran
               return await submitShielded(finalized);
             } catch (err) {
               // The node didn't settle it: one that may still land is never built again (it would pay twice); one whose
-              // time to live passed without it can no longer land, and is built again.
-              if (err instanceof TransactionOutcomeUnknownError) throw err;
+              // time to live passed without it can no longer land, and is built again. One whose message the node refused
+              // as too large would be refused again.
+              if (err instanceof TransactionOutcomeUnknownError || err instanceof TransactionTooLargeError) throw err;
               if (err instanceof TransactionExpiredError) {
                 if (expiredRebuilds++ >= MAX_RETRY_ATTEMPTS) throw err;
                 await quickSync(bundle, 'lite');

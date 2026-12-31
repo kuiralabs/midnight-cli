@@ -3,7 +3,7 @@
 
 import * as ledger from '@midnightntwrk/ledger-v9';
 import { getNetworkId, proveWithin, TOKEN_MULTIPLIER, TX_TTL_MINUTES, PROOF_TIMEOUT_MS, DUST_TIMEOUT_MS, MAX_RETRY_ATTEMPTS, STALE_UTXO_ERROR_CODE, DUST_REGISTRATION_TIMEOUT_MS, DUST_REGISTRATION_RETRY_DELAY_MS, SYNC_ATTEMPT_TIMEOUT_MS, MIN_DUST_FOR_TRANSFER, isFeeShortRefusal, isDroppedFromPool, isDustDoubleSpendRefusal, DUST_DOUBLE_SPEND_RETRIES, repriceAfterFeeRefusal, repricingStatus, resetFeeMargin, isColdStartRace, isDustRelatedError, DustFeeNotGeneratedError, planRegistration, type RegistrationContext, awaitDustForFee, sleep, type EnsureDustResult, type TransferParams, type TransferResult } from '@kuiralabs/midnight-cli-core/engine';
-import { CancelledError, DustDoubleSpentError, DustRequiredError, InsufficientBalanceError, RERUN_DOUBLE_SPENT_STATUS, RERUN_INVALIDATED_STATUS, TransactionExpiredError, TransactionInvalidatedError, TransactionOutcomeUnknownError, walletDustLock, walletDustLockFile, type WalletDustLock, type NetworkName, SyncTimeoutError, throwIfCancelled, type NetworkConfig, type VerboseLog, nightAmountText, NATIVE_TOKEN_TYPE, formatWait, type CallSdkWarnings, type WaitSink, provingLine, sayWhileRunning, secondsText, stepLines } from '@kuiralabs/midnight-cli-core';
+import { CancelledError, DustDoubleSpentError, DustRequiredError, InsufficientBalanceError, RERUN_DOUBLE_SPENT_STATUS, RERUN_INVALIDATED_STATUS, TransactionExpiredError, TransactionInvalidatedError, TransactionOutcomeUnknownError, TransactionTooLargeError, walletDustLock, walletDustLockFile, type WalletDustLock, type NetworkName, SyncTimeoutError, throwIfCancelled, type NetworkConfig, type VerboseLog, nightAmountText, NATIVE_TOKEN_TYPE, formatWait, type CallSdkWarnings, type WaitSink, provingLine, sayWhileRunning, secondsText, stepLines } from '@kuiralabs/midnight-cli-core';
 import { roughDust, toDust } from '@kuiralabs/midnight-cli-core/ui';
 import { MidnightBech32m, UnshieldedAddress, type DustAddress } from '@midnightntwrk/wallet-sdk/address-format';
 import { type FacadeState, type UtxoWithMeta } from '@midnightntwrk/wallet-sdk/facade';
@@ -418,8 +418,9 @@ export async function buildAndSubmitTransfer(
       lastError = err;
 
       // The node didn't settle it: one that may still land is never built again (it would pay twice); one whose time to
-      // live passed without it can no longer land, and is built again from what it booked, which is released.
-      if (err instanceof TransactionOutcomeUnknownError) throw err;
+      // live passed without it can no longer land, and is built again from what it booked, which is released. One whose
+      // message the node refused as too large would be refused again.
+      if (err instanceof TransactionOutcomeUnknownError || err instanceof TransactionTooLargeError) throw err;
       if (err instanceof TransactionExpiredError) {
         if (expiredRebuilds++ >= MAX_RETRY_ATTEMPTS) throw err;
         continue;
