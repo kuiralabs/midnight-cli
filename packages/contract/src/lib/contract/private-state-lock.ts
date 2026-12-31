@@ -129,6 +129,12 @@ export interface PrivateStateWaitOptions {
   timeoutMs: number;
 }
 
+/** A wait in progress: its options and what its notice last said (said again only when the holder differs). */
+export interface PrivateStateWait extends PrivateStateWaitOptions {
+  deps: PrivateStateWaitDeps;
+  said: string | undefined;
+}
+
 /**
  * The provider, each of whose operations waits while another process holds
  * the store's folder (an open refused with LEVEL_LOCKED: an mn that takes no
@@ -138,60 +144,64 @@ export interface PrivateStateWaitOptions {
  * (deps.progress). Past `timeoutMs` it fails with CONTRACT_STATE_BUSY.
  */
 export function waitForPrivateState<P extends object>(provider: P, deps: PrivateStateWaitDeps, options: PrivateStateWaitOptions): P {
-  const { dir, what, ownPid, timeoutMs } = options;
-  // What the notice last said: said again only when the holder differs.
-  let said: string | undefined;
-  // Runs `attempt` again while its promise is refused with LEVEL_LOCKED (a refused open did nothing).
-  const retrying = async (first: Promise<unknown>, attempt: () => unknown): Promise<unknown> => {
-    const started = deps.now();
-    let delay = 500;
-    let pending = first;
-    for (;;) {
-      try {
-        return await pending;
-      } catch (err) {
-        // Refused because the folder is locked: LEVEL_LOCKED, on the open's error or one of its causes.
-        let locked = false;
-        const seen = new Set<unknown>();
-        for (let current: unknown = err; current !== null && typeof current === 'object' && !seen.has(current); current = (current as { cause?: unknown }).cause) {
-          seen.add(current);
-          if ((current as { code?: unknown }).code === 'LEVEL_LOCKED') locked = true;
-        }
-        if (!locked) throw err;
-        // The call lock's holder, when it is another live mn.
-        let by = 'another process';
-        try {
-          const lock = JSON.parse(deps.fs.readFileSync(deps.join(dir, 'mn-call.lock'), 'utf8')) as { pid?: unknown; command?: unknown };
-          if (typeof lock.pid === 'number' && lock.pid !== ownPid && deps.isAlive(lock.pid)) {
-            by = `another mn (pid ${lock.pid}${typeof lock.command === 'string' ? `, ${lock.command}` : ''})`;
-          }
-        } catch { /* no lock: an mn that takes none, or another program */ }
-        const waited = deps.now() - started;
-        if (waited >= timeoutMs) throw Object.assign(new Error(deps.text('busy', what, by, waited)), { code: 'CONTRACT_STATE_BUSY', cause: err });
-        if (said !== by) {
-          said = by;
-          deps.notice(deps.text('notice', what, by, waited));
-        }
-        deps.progress(deps.text('progress', what, by, waited));
-        await deps.sleep(Math.min(delay, timeoutMs - waited));
-        delay = Math.min(delay * 2, 2000);
-        pending = Promise.resolve().then(attempt);
-      }
-    }
-  };
-  // Each method as it is, its promise retried while the folder is locked; a plain object it returns synchronously (forContract's view of one contract) wrapped the same way.
-  const wrap = <T extends object>(object: T): T => new Proxy(object, {
+  return retryingWhileLocked(provider, { ...options, deps, said: undefined });
+}
+
+// The two below are top-level, not inner functions, because they are inlined into generated scripts as text: under tsx or bun a named inner function calls esbuild's __name, which a script lacks.
+
+/** Each method of `object` as it is, its promise retried while the folder is locked; a plain object it returns synchronously (forContract's view of one contract) wrapped the same way. */
+export function retryingWhileLocked<T extends object>(object: T, wait: PrivateStateWait): T {
+  return new Proxy(object, {
     get(target, name, receiver) {
       const value = Reflect.get(target, name, receiver);
       if (typeof value !== 'function') return value;
       return (...args: unknown[]) => {
-        const attempt = () => value.apply(target, args);
+        const attempt = (value as (...a: unknown[]) => unknown).bind(target, ...args);
         const result = attempt();
-        if (result !== null && typeof result === 'object' && typeof (result as { then?: unknown }).then === 'function') return retrying(result as Promise<unknown>, attempt);
+        if (result !== null && typeof result === 'object' && typeof (result as { then?: unknown }).then === 'function') return retryWhileLocked(result as Promise<unknown>, attempt, wait);
         // Only a plain object (a typed array or a class instance keeps its own internals unproxied).
-        return result !== null && typeof result === 'object' && Object.getPrototypeOf(result) === Object.prototype ? wrap(result) : result;
+        return result !== null && typeof result === 'object' && Object.getPrototypeOf(result) === Object.prototype ? retryingWhileLocked(result, wait) : result;
       };
     },
   });
-  return wrap(provider);
+}
+
+/** `first`, run again through `attempt` while its promise is refused with LEVEL_LOCKED (a refused open did nothing). */
+export async function retryWhileLocked(first: Promise<unknown>, attempt: () => unknown, wait: PrivateStateWait): Promise<unknown> {
+  const { deps, dir, what, ownPid, timeoutMs } = wait;
+  const started = deps.now();
+  let delay = 500;
+  let pending = first;
+  for (;;) {
+    try {
+      return await pending;
+    } catch (err) {
+      // Refused because the folder is locked: LEVEL_LOCKED, on the open's error or one of its causes.
+      let locked = false;
+      const seen = new Set<unknown>();
+      for (let current: unknown = err; current !== null && typeof current === 'object' && !seen.has(current); current = (current as { cause?: unknown }).cause) {
+        seen.add(current);
+        if ((current as { code?: unknown }).code === 'LEVEL_LOCKED') locked = true;
+      }
+      if (!locked) throw err;
+      // The call lock's holder, when it is another live mn.
+      let by = 'another process';
+      try {
+        const lock = JSON.parse(deps.fs.readFileSync(deps.join(dir, 'mn-call.lock'), 'utf8')) as { pid?: unknown; command?: unknown };
+        if (typeof lock.pid === 'number' && lock.pid !== ownPid && deps.isAlive(lock.pid)) {
+          by = `another mn (pid ${lock.pid}${typeof lock.command === 'string' ? `, ${lock.command}` : ''})`;
+        }
+      } catch { /* no lock: an mn that takes none, or another program */ }
+      const waited = deps.now() - started;
+      if (waited >= timeoutMs) throw Object.assign(new Error(deps.text('busy', what, by, waited)), { code: 'CONTRACT_STATE_BUSY', cause: err });
+      if (wait.said !== by) {
+        wait.said = by;
+        deps.notice(deps.text('notice', what, by, waited));
+      }
+      deps.progress(deps.text('progress', what, by, waited));
+      await deps.sleep(Math.min(delay, timeoutMs - waited));
+      delay = Math.min(delay * 2, 2000);
+      pending = Promise.resolve().then(attempt);
+    }
+  }
 }
